@@ -275,7 +275,7 @@ tbody tr:hover{background:#f7faff}
   <section id="s0" class="card">
     <h1>¡Hola! ¿De qué área eres? 👋</h1>
     <div id="outboxInfo" class="sync wait hidden"></div>
-    <p class="muted">Elige tu área o departamento para comenzar. Son 5 pasos cortos (≈ 3 minutos) y la evaluación se graba en video de principio a fin.</p>
+    <p class="muted">Elige tu área o departamento para comenzar. Son 5 pasos cortos (≈ 2 minutos) y la evaluación se graba en video de principio a fin.</p>
     <div class="areas" id="areaGrid"></div>
     <div class="notice"><span>⚠️</span><span>Si tienes sueño, cabeceas o te sientes mal, <b>no conduzcas</b>: avísale a tu supervisor. Esta evaluación no reemplaza el descanso ni la evaluación de SST.</span></div>
   </section>
@@ -312,12 +312,12 @@ tbody tr:hover{background:#f7faff}
   <!-- 3 · Reacción -->
   <section id="s3" class="card hidden">
     <h2>🚦 Prueba de reacción</h2>
-    <p class="muted">Cuando el semáforo se ponga en <b style="color:var(--ok)">VERDE</b>, toca la pantalla lo más rápido que puedas. Si tocas en rojo, cuenta como anticipación. Son 12 luces (≈ 1 minuto).</p>
+    <p class="muted">Cuando el semáforo se ponga en <b style="color:var(--ok)">VERDE</b>, toca la pantalla lo más rápido que puedas. Si tocas en rojo, cuenta como anticipación. Son 6 luces (≈ 30 segundos).</p>
     <div class="pad" id="pad">
       <div class="light"><div class="lamp r" id="lr"></div><div class="lamp y" id="ly"></div><div class="lamp g" id="lg"></div></div>
       <div class="pad-msg" id="padMsg">Toca «Iniciar»</div>
       <div class="pbar"><i id="pvtProg"></i></div>
-      <div class="last" id="pvtLast">0 / 12</div>
+      <div class="last" id="pvtLast">0 / 6</div>
     </div>
     <div class="actions" id="pvtStartWrap"><button class="btn-big" onclick="pvtStart()">Iniciar prueba</button></div>
     <div id="pvtLive" class="hidden"><h3>Tus tiempos</h3><div class="bars" id="pvtBars"></div>
@@ -333,7 +333,7 @@ tbody tr:hover{background:#f7faff}
     <h2>👁️ Prueba de atención</h2>
     <div class="target-demo"><div class="sg s-pare">PARE</div><div><b>Toca solo la señal de PARE</b><div class="muted">Aparecerá en distintas posiciones. Ignora las demás señales:</div><div class="distract" style="margin-top:6px"><div class="sg s-noentry"></div><div class="sg s-diamond" style="width:22px;height:22px;margin:4px"></div><div class="sg s-blue"></div><div class="sg s-tri"></div></div></div></div>
     <div class="road">
-      <div class="att-top"><span id="attInfo">Listo</span><span id="attCount">0 / 24</span></div>
+      <div class="att-top"><span id="attInfo">Listo</span><span id="attCount">0 / 12</span></div>
       <div class="cells" id="cells"></div>
     </div>
     <div class="actions" id="attStartWrap"><button class="btn-big" onclick="attStart()">Iniciar prueba</button></div>
@@ -390,7 +390,7 @@ tbody tr:hover{background:#f7faff}
         <div><label>Fecha</label><input id="dateFilter" type="date" onchange="renderAdmin()"></div>
       </div>
       <div class="actions"><button onclick="exportCSV()">⬇️ Exportar CSV</button><button class="btn-sec remote-only" onclick="loadAdminData()">🔄 Actualizar</button><button class="btn-sec local-only" onclick="loadDemo()">Cargar ejemplo</button><button class="btn-danger local-only" onclick="clearRecords()">Borrar registros y videos</button></div>
-      <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Estado</th><th>KSS</th><th>Reacción</th><th>Atención</th><th>Video</th><th>Decisión</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Estado</th><th>Somnolencia</th><th>Reacción</th><th>Atención</th><th>Video</th><th>Decisión</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
 
     <section class="card">
@@ -447,7 +447,7 @@ const $=s=>document.querySelector(s);
 const KEY='cs360_eval_v1',CFG_KEY='cs360_cfg_v1',OUTBOX='cs360_outbox_v1',LAST_AREA='cs360_last_area';
 
 const DEF_AREAS=[
-  {id:'seguridad',name:'Seguridad',ic:'🦺',color:'#e8590c',drivers:'',plates:'',routes:'Ronda / patrullaje\nBarranca → Fundo\nFundo → Barranca\nInterno / Otros'},
+  {id:'seguridad',name:'Seguridad',ic:'🦺',color:'#e8590c',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'},
   {id:'gag',name:'GAG',ic:'🚙',color:'#1668d6',
    drivers:'384629, VEGA TORRES ROSMELIO ANGEL\n435671, GARCIA CABALLERO PEDRO VERON\n436261, MALCA ROSARIO JOSE WILLIAM\n419481, NIETO HIDALGO SAMUEL HECTOR\n448216, BARRON ESPINOZA HUGO ROLANDO\n431076, NAVARRO SIPAN MIGUEL ANTONIO\n440809, CATIRRE BORJA GIANCARLO ALONSO',
    plates:'AVB-775, BHS-906, BTC-791, CMD-814',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'},
@@ -462,19 +462,17 @@ const STATUS={
   red:{ic:'⛔',t:'NO AUTORIZAR SALIDA',s:'Derivar al supervisor / SST. No debe conducir en este momento.',lbl:'No autorizar'}
 };
 const Q=[
-  {id:'sleep',ord:1,ic:'🛏️',t:'¿Cuántas horas dormiste en las últimas 24 horas?',o:[['7+','7 horas o más'],['6-7','Entre 6 y 7 horas'],['5-6','Entre 5 y 6 horas'],['<5','Menos de 5 horas']]},
-  {id:'awakeH',ord:1,ic:'⏰',t:'¿Cuántas horas llevas despierto desde que te levantaste?',o:[['<8','Menos de 8 horas'],['8-12','De 8 a 12 horas'],['12-16','De 12 a 16 horas'],['>16','Más de 16 horas']]},
+  {id:'sleep',ord:1,ic:'🛏️',t:'¿Cuántas horas dormiste en las últimas 12 horas?',o:[['8+','Más de 8 horas'],['5-8','De 5 a 8 horas'],['<5','Menos de 5 horas']]},
+  {id:'awakeH',ord:1,ic:'⏰',t:'¿Cuántas horas llevas despierto desde que te levantaste?',o:[['<8','Menos de 8 horas'],['8-12','De 8 a 12 horas'],['>12','Más de 12 horas']]},
   {id:'rest',ord:1,ic:'🌙',t:'¿Cómo fue tu descanso?',o:[['good','Bueno, dormí de corrido'],['regular','Regular, me desperté varias veces'],['bad','Malo, casi no descansé']]},
-  {id:'kss',ic:'😴',t:'¿Qué tan despierto te sientes AHORA?',sub:'Elige el número que mejor te describe (escala de somnolencia de Karolinska).',kss:true},
+  {id:'kss',ic:'😴',t:'¿Qué tan despierto te sientes AHORA?',sub:'Elige la opción que mejor te describe.',kss:true},
   {id:'microsleep',ic:'💤',t:'¿Hoy has cabeceado o se te han cerrado los ojos sin querer?',o:[['no','No'],['yes','Sí']]},
   {id:'awake',ic:'🥱',t:'¿Te ha costado mantenerte despierto hoy?',o:[['no','No'],['yes','Sí']]},
-  {id:'symptoms',ic:'🤕',t:'¿Tienes mareo, visión borrosa, dolor fuerte u otro malestar?',o:[['no','No'],['yes','Sí']]},
-  {id:'meds',ic:'💊',t:'¿Tomaste algún medicamento que dé sueño? (antialérgicos, jarabes para la tos, relajantes, etc.)',o:[['no','No'],['yes','Sí']]},
-  {id:'alcohol',ic:'🍺',t:'¿Tomaste bebidas alcohólicas en las últimas 12 horas?',o:[['no','No'],['yes','Sí']]},
+  {id:'symptoms',ic:'🤕',t:'¿Te sientes mal en este momento?',sub:'Por ejemplo: dolor de cabeza, mareo, visión borrosa u otro malestar.',o:[['no','No, me siento bien'],['yes','Sí, tengo algún malestar']]},
   {id:'focus',ic:'🎯',t:'¿Te sientes concentrado y en condiciones de conducir?',o:[['yes','Sí'],['no','No']]}
 ];
-const KSS=[[1,'Extremadamente alerta'],[2,'Muy alerta'],[3,'Alerta'],[4,'Bastante alerta'],[5,'Ni alerta ni somnoliento'],[6,'Algunos signos de sueño'],[7,'Con sueño, pero sin esfuerzo para seguir despierto'],[8,'Con sueño, me cuesta seguir despierto'],[9,'Muchísimo sueño, luchando por no dormirme']];
-const SLEEP_LBL={'7+':'7 h o más','6-7':'6–7 h','5-6':'5–6 h','<5':'< 5 h'};
+const KSS=[[1,'Muy despierto, totalmente alerta'],[2,'Despierto y alerta'],[3,'Normal, ni alerta ni con sueño'],[4,'Algo de sueño'],[5,'Mucho sueño, me cuesta mantenerme despierto']];
+const SLEEP_LBL={'8+':'Más de 8 h','5-8':'5–8 h','<5':'< 5 h'};
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cfg(){let c;try{c={...DEF_CFG,...JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}}catch{c={...DEF_CFG}}
@@ -696,7 +694,7 @@ function renderQ(){
   $('#qNum').textContent=`Pregunta ${qi+1} de ${Q.length}`;
   const opts=q.kss?KSS.map(([v,t])=>[String(v),t]):(optOrder[q.id]||q.o);
   $('#qBox').innerHTML=`<div class="qicon">${q.ic}</div><h2 class="qt">${esc(q.t)}</h2>${q.sub?`<p class="muted">${esc(q.sub)}</p>`:''}<div class="opts ${q.kss?'kss':''}">`+
-    opts.map(([v,t],i)=>`<button class="opt ${answers[q.id]===v?'sel':''}" data-v="${esc(v)}" style="animation-delay:${i*35}ms">${q.kss?`<span class="kn" style="background:hsl(${145-(+v-1)*18},68%,${42-(+v>6?4:0)}%)">${v}</span>`:''}<span>${esc(t)}</span></button>`).join('')+'</div>';
+    opts.map(([v,t],i)=>`<button class="opt ${answers[q.id]===v?'sel':''}" data-v="${esc(v)}" style="animation-delay:${i*35}ms">${q.kss?`<span class="kn" style="background:${["#12a26b","#6cb52d","#e0b000","#f07c12","#d42f45"][v-1]}">${v}</span>`:''}<span>${esc(t)}</span></button>`).join('')+'</div>';
   $('#qBox').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
     answers[q.id]=b.dataset.v;$('#qBox').querySelectorAll('.opt').forEach(x=>x.classList.toggle('sel',x===b));vib(15);
     setTimeout(()=>{if(qi<Q.length-1){qi++;renderQ()}else{$('#qProg').style.width='100%';pvtReset();goStep(3)}},230);
@@ -705,7 +703,7 @@ function renderQ(){
 function qBack(){if(qi>0){qi--;renderQ()}}
 
 /* ---------- prueba de reacción (tipo PVT) ---------- */
-const PVT_N=12;let pvt={};
+const PVT_N=6;let pvt={};
 function setLight(s){$('#lr').classList.toggle('on',s==='wait');$('#ly').classList.toggle('on',s==='early');$('#lg').classList.toggle('on',s==='go');$('#pad').classList.toggle('go',s==='go')}
 function pvtReset(){clearTimeout(pvt.tm);pvt={i:0,trials:[],early:0,state:'idle'};setLight('');$('#padMsg').textContent='Toca «Iniciar»';$('#pvtProg').style.width='0';$('#pvtLast').textContent='0 / '+PVT_N;$('#pvtStartWrap').classList.remove('hidden');$('#pvtLive').classList.add('hidden');$('#pvtDone').classList.add('hidden');$('#pvtBars').innerHTML=''}
 function pvtStart(){pvtReset();testing=true;$('#pvtStartWrap').classList.add('hidden');$('#pvtLive').classList.remove('hidden');pvt.state='pause';$('#padMsg').textContent='Prepárate…';pvt.tm=setTimeout(pvtNext,800)}
@@ -742,7 +740,7 @@ function barsHTML(trials,lapseMs){return trials.map(ms=>{const v=ms==null?1000:M
 function metric(l,v,c=''){return `<div class="m ${c}"><small>${esc(l)}</small><b>${esc(v)}</b></div>`}
 
 /* ---------- prueba de atención (go / no-go) ---------- */
-const AT_N=24,AT_T=8,DISTR=['s-noentry','s-diamond','s-blue','s-tri'];let at={};
+const AT_N=12,AT_T=4,DISTR=['s-noentry','s-diamond','s-blue','s-tri'];let at={};
 function buildCells(){$('#cells').innerHTML=Array.from({length:9},(_,i)=>`<div class="cell" data-i="${i}"></div>`).join('');$('#cells').querySelectorAll('.cell').forEach(c=>c.addEventListener('pointerdown',e=>{e.preventDefault();attTap(+c.dataset.i)}))}
 function attStart(){
   clearTimeout(at.tm);buildCells();
@@ -799,15 +797,13 @@ function baselineFor(code,excludeId){
 function evaluate(a,pv,att,base,C,hour,interr,vid){
   const red=[],yel=[];
   if(a.microsleep==='yes')red.push('Microsueño o cabeceo reciente');
-  if(+a.kss>=7)red.push(`Somnolencia significativa (KSS ${a.kss}/9)`);else if(+a.kss===6)yel.push('Algunos signos de sueño (KSS 6/9)');
+  if(+a.kss>=5)red.push('Mucho sueño: le cuesta mantenerse despierto (5/5)');else if(+a.kss===4)yel.push('Algo de sueño (4/5)');
   if(a.awake==='yes')red.push('Dificultad para mantenerse despierto');
   if(a.symptoms==='yes')red.push('Malestar que puede afectar la conducción');
-  if(a.alcohol==='yes')red.push('Consumo de alcohol en las últimas 12 horas');
   if(a.focus==='no')red.push('No se siente en condiciones de conducir');
-  if(a.sleep==='<5')red.push('Sueño muy insuficiente (menos de 5 h)');else if(a.sleep!=='7+')yel.push('Durmió menos de 7 horas');
-  if(a.awakeH==='>16')red.push('Más de 16 horas despierto');else if(a.awakeH==='12-16')yel.push('Entre 12 y 16 horas despierto');
+  if(a.sleep==='<5')red.push('Durmió menos de 5 horas en las últimas 12 h');
+  if(a.awakeH==='>12')yel.push('Más de 12 horas despierto');
   if(a.rest==='bad')yel.push('Descanso de mala calidad');else if(a.rest==='regular')yel.push('Descanso interrumpido');
-  if(a.meds==='yes')yel.push('Medicamento que puede causar sueño');
   if(hour<6)yel.push('Horario de madrugada (mayor riesgo de somnolencia)');
   if(pv.lapses>=C.lapseWarn)yel.push(`${pv.lapses} respuestas lentas o sin respuesta en reacción (≥ ${C.lapseMs} ms)`);
   if(pv.early>=3)yel.push(`${pv.early} anticipaciones en la prueba de reacción`);
@@ -878,8 +874,8 @@ function reportHTML(r,admin,m){
   return `<div class="hero ${r.status}"><div class="hero-ic">${S.ic}</div><div><div class="hero-t">${S.t}</div><div class="hero-s">${S.s}</div></div><div class="ring" style="--p:${r.score}"><span>${r.score}<small>índice alerta</small></span></div></div>
   <div class="who">${areaTag(r.area)}<span><b>${esc(r.name)}</b></span><span>Cód. <b>${esc(r.code)}</b></span><span>Placa <b>${esc(r.plate)}</b></span><span>${esc(r.route)}</span><span>${esc(fmtDate(r.date))} · Turno ${esc(r.shift||'')}</span></div>
   <div class="metrics">
-    ${metric('Somnolencia (KSS)',kss?kss+' / 9':'—',kss>=7?'bad':kss===6?'warn':'')}
-    ${metric('Sueño 24 h',SLEEP_LBL[r.answers.sleep]||'—',r.answers.sleep==='<5'?'bad':r.answers.sleep!=='7+'?'warn':'')}
+    ${metric('Somnolencia',kss?kss+' / 5':'—',kss>=5?'bad':kss===4?'warn':'')}
+    ${metric('Sueño 12 h',SLEEP_LBL[r.answers.sleep]||'—',r.answers.sleep==='<5'?'bad':'')}
     ${metric('Reacción típica',pv&&pv.median?pv.median+' ms':'—')}
     ${metric('Respuestas lentas',pv?pv.lapses:'—',pv&&pv.lapses>=C.lapseWarn?'warn':'')}
     ${metric('Anticipaciones',pv?pv.early:'—',pv&&pv.early>=3?'warn':'')}
@@ -1011,7 +1007,7 @@ function renderAdmin(){
   const sel=adminFiltered();
   $('#rows').innerHTML=sel.map(x=>{const v=x.video;
     const vid=!v?'—':v.mode==='snaps'?'🖼️ Capturas':v.lost?'⚠️ No guardado':(REMOTE&&v.size&&!x.videoPath)?'⏳ Subiendo':`📹 ${fmtT(v.durationS)}${(v.camLost||v.dark>=(cfg().darkWarn||10))?' ⚠️':''}`;
-    return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${esc(x.answers.kss||'—')}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
+    return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${x.answers.kss?esc(x.answers.kss)+' / 5':'—'}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
 }
 async function openDetail(id){
   const r=adminRecords().find(x=>x.id===id);if(!r)return;
@@ -1034,19 +1030,19 @@ function closeModal(){const vp=$('#vp');if(vp){vp.pause();vp.removeAttribute('sr
 function printModal(){document.body.classList.add('print-modal');window.print();setTimeout(()=>document.body.classList.remove('print-modal'),500)}
 function exportCSV(){
   const data=adminFiltered();
-  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','KSS','Sueño 24h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Síntomas','Medicamento','Alcohol','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
-  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.meds,a.alcohol,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
+  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','Somnolencia (1-5)','Sueño 12h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Malestar','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
+  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
   const csv=[H,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download='ConduccionSegura_evaluaciones_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 async function clearRecords(){if(confirm('¿Eliminar TODOS los registros y videos de este dispositivo? Exporta el CSV antes si los necesitas.')){try{localStorage.removeItem(KEY)}catch{}try{await mediaClear()}catch{}renderAdmin();toast('Registros y videos eliminados')}}
 function loadDemo(){
   const ids=areas().map(a=>a.id);
-  const mk=(i,area,name,status,kss,sleep,trials,early,hits,fa,red,yel,dec,vid)=>{const st=pvtStats(trials,early,500);return{id:'demo'+i+Date.now(),date:new Date(Date.now()-i*3600e3).toISOString(),area,areaName:areaById(area).name,code:'DEMO00'+i,name,plate:'DEM-00'+i,route:'Barranca → Fundo',shift:'Día',durationS:170+i*7,answers:{kss:String(kss),sleep,awakeH:'<8',rest:'good',microsleep:'no',awake:'no',symptoms:'no',meds:'no',alcohol:'no',focus:'yes'},status,score:Math.max(0,100-red.length*22-yel.length*7-st.lapses*3-(8-hits)*3-fa*2),red,yel,pvt:st,attn:{hits,miss:8-hits,fa,targets:8,total:24},baseline:null,interruptions:0,video:vid,mini:null,cfg:{lapseMs:500},decision:dec}};
+  const mk=(i,area,name,status,kss,sleep,trials,early,hits,fa,red,yel,dec,vid)=>{const st=pvtStats(trials,early,500);return{id:'demo'+i+Date.now(),date:new Date(Date.now()-i*3600e3).toISOString(),area,areaName:areaById(area).name,code:'DEMO00'+i,name,plate:'DEM-00'+i,route:'Barranca → Fundo',shift:'Día',durationS:170+i*7,answers:{kss:String(kss),sleep,awakeH:'<8',rest:'good',microsleep:'no',awake:'no',symptoms:'no',focus:'yes'},status,score:Math.max(0,100-red.length*22-yel.length*7-st.lapses*3-(4-hits)*3-fa*2),red,yel,pvt:st,attn:{hits,miss:4-hits,fa,targets:4,total:12},baseline:null,interruptions:0,video:vid,mini:null,cfg:{lapseMs:500},decision:dec}};
   const demo=[
-    mk(1,ids[1]||ids[0],'CONDUCTOR EJEMPLO UNO','green',3,'7+',[262,281,247,300,275,259,318,290,270,284,266,301],0,8,0,[],[],{by:'SUPERVISOR DEMO',decision:'Autoriza salida',note:'',at:new Date().toISOString()},{mode:'video',size:3.4e6,durationS:182,markers:[],camLost:0,dark:0}),
-    mk(2,ids[0],'CONDUCTOR EJEMPLO DOS','yellow',6,'6-7',[340,412,388,560,371,402,455,610,398,420,377,430],1,7,1,[],['Durmió menos de 7 horas','Algunos signos de sueño (KSS 6/9)','Rostro no visible o cámara tapada durante 14 s'],null,{mode:'video',size:3.9e6,durationS:205,markers:[],camLost:0,dark:14}),
-    mk(3,ids[2]||ids[0],'CONDUCTOR EJEMPLO TRES','red',8,'<5',[480,720,null,655,530,810,600,null,590,700,640,520],3,5,2,['Somnolencia significativa (KSS 8/9)','Sueño muy insuficiente (menos de 5 h)'],['12 respuestas lentas o sin respuesta en reacción (≥ 500 ms)','3 señales de PARE no detectadas','La grabación se interrumpió 1 vez'],null,{mode:'video',size:4.2e6,durationS:231,markers:[],camLost:1,dark:0})
+    mk(1,ids[1]||ids[0],'CONDUCTOR EJEMPLO UNO','green',2,'8+',[262,281,247,300,275,259],0,4,0,[],[],{by:'SUPERVISOR DEMO',decision:'Autoriza salida',note:'',at:new Date().toISOString()},{mode:'video',size:3.4e6,durationS:182,markers:[],camLost:0,dark:0}),
+    mk(2,ids[0],'CONDUCTOR EJEMPLO DOS','yellow',4,'5-8',[340,412,388,560,371,610],1,3,1,[],['Algo de sueño (4/5)','Rostro no visible o cámara tapada durante 14 s'],null,{mode:'video',size:3.9e6,durationS:205,markers:[],camLost:0,dark:14}),
+    mk(3,ids[2]||ids[0],'CONDUCTOR EJEMPLO TRES','red',5,'<5',[480,720,null,655,530,810],3,2,2,['Mucho sueño: le cuesta mantenerse despierto (5/5)','Durmió menos de 5 horas en las últimas 12 h'],['5 respuestas lentas o sin respuesta en reacción (≥ 500 ms)','2 señales de PARE no detectadas','La grabación se interrumpió 1 vez'],null,{mode:'video',size:4.2e6,durationS:231,markers:[],camLost:1,dark:0})
   ];
   saveRecords([...demo,...getRecords()]);renderAdmin();toast('Datos de ejemplo cargados (sin video real)');
 }
