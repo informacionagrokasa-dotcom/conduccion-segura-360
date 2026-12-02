@@ -24,7 +24,7 @@ Durante la grabación:
 - Detalle con **reproductor de video y capítulos** (Preguntas, Reacción, Atención, Firma) y fotogramas de cada paso.
 - Editor de **áreas, conductores, placas y recorridos** (agregar/quitar áreas sin tocar el código).
 - Calidad de video (≈1–3 MB por minuto) y opción de grabar audio.
-- Supervisores con área asignada (el panel abre filtrado en su área).
+- Un supervisor por área (Seguridad, GAG, GIM, Tópico, Otros): solo ve las evaluaciones de su área y no puede cambiar la configuración. El usuario SUPERVISOR general ve todo y administra áreas, umbrales y PINs.
 
 ## Modos de funcionamiento
 - **Solo dispositivo** (por defecto): registros en el navegador y videos en IndexedDB.

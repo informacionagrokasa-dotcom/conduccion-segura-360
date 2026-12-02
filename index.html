@@ -399,14 +399,14 @@ tbody tr:hover{background:#f7faff}
       <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Estado</th><th>Somnolencia</th><th>Reacción</th><th>Atención</th><th>Video</th><th>Decisión</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
 
-    <section class="card">
+    <section class="card admin-only">
       <h2>🏢 Áreas, conductores y placas</h2>
       <p class="muted">Cada área tiene su propia lista de conductores, placas y recorridos. Los conductores eligen su área al iniciar. Formato de conductores: <code>código, NOMBRE COMPLETO</code> (uno por línea).</p>
       <div id="areaList"></div>
       <div class="actions"><button class="btn-sec" type="button" onclick="addAreaRow()">+ Agregar área</button></div>
     </section>
 
-    <section class="card">
+    <section class="card admin-only">
       <h2>⚙️ Configuración</h2>
       <div class="grid">
         <div><label>Respuesta lenta desde (ms)</label><input id="cLapseMs" type="number" min="300" max="1000"></div>
@@ -471,7 +471,8 @@ const DEF_AREAS=[
    plates:'2283-XA, 4336-BC, 1638-1B',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'},
   {id:'otros',name:'Otros',ic:'📦',color:'#7a4fd6',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'}
 ];
-const DEF_CFG={sups:[{name:'SUPERVISOR',pin:'1234',area:''}],lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS,areasV:2};
+const DEF_SUPS=[{name:'SUPERVISOR',pin:'1234',area:''},{name:'SUPERVISOR SEGURIDAD',pin:'2101',area:'seguridad'},{name:'SUPERVISOR GAG',pin:'2202',area:'gag'},{name:'SUPERVISOR GIM',pin:'2303',area:'gim'},{name:'SUPERVISOR TÓPICO',pin:'2404',area:'topico'},{name:'SUPERVISOR OTROS',pin:'2505',area:'otros'}];
+const DEF_CFG={sups:DEF_SUPS,supsV:2,lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS,areasV:2};
 const STEPS=['Área','Datos','Preguntas','Reacción','Atención','Firma','Resultado'];
 const STATUS={
   green:{ic:'✅',t:'SIN ALERTAS',s:'Puede continuar con la autorización operativa del supervisor.',lbl:'Sin alertas'},
@@ -495,6 +496,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function cfg(){let c,r={};try{r=JSON.parse(localStorage.getItem(CFG_KEY)||'{}')||{}}catch{}c={...DEF_CFG,...r};
   if(!c.sups||!c.sups.length)c.sups=DEF_CFG.sups;if(!Array.isArray(c.areas)||!c.areas.length)c.areas=DEF_AREAS;
   if(Array.isArray(r.areas)&&r.areas.length&&(r.areasV||1)<2){const ids=new Set(c.areas.map(a=>a.id));c.areas=[...c.areas,...DEF_AREAS.filter(a=>a.id==='topico'&&!ids.has(a.id))];c.areasV=2}
+  if(Array.isArray(r.sups)&&r.sups.length&&(r.supsV||1)<2){const ns=new Set(c.sups.map(x=>x.name)),as=new Set(c.sups.map(x=>x.area).filter(Boolean));c.sups=[...c.sups,...DEF_SUPS.filter(x=>x.area&&!ns.has(x.name)&&!as.has(x.area))];c.supsV=2}
   return c}
 function setCfg(c){try{localStorage.setItem(CFG_KEY,JSON.stringify(c));return true}catch{return false}}
 function curSup(){if(REMOTE)return supName;try{return sessionStorage.getItem('cs360_sup')||''}catch{return ''}}
@@ -1083,13 +1085,14 @@ function openAdmin(){
   $('#cLapseMs').value=C.lapseMs;$('#cLapseWarn').value=C.lapseWarn;$('#cMiss').value=C.attnMissWarn;$('#cFa').value=C.attnFalseWarn;$('#cBase').value=C.baselinePct;$('#cDark').value=C.darkWarn;$('#cGaze').checked=C.gazeOn!==false;$('#cDisN').value=C.distractN;$('#cDisS').value=C.distractSec;$('#cEyes').value=C.eyesRed;$('#cKbps').value=String(C.vidKbps);$('#cAudio').checked=!!C.audio;
   $('#supList').innerHTML=C.sups.map(x=>supRow(x.name,x.pin,x.area||'')).join('');
   $('#areaList').innerHTML=C.areas.map(areaRow).join('');
-  $('#areaFilter').innerHTML=areaOpts(curSupArea(),'Todas las áreas');
+  const myA=curSupArea();$('#areaFilter').innerHTML=myA?(a=>`<option value="${esc(a.id)}" selected>${esc(a.ic)} ${esc(a.name)}</option>`)(areaById(myA)):areaOpts('','Todas las áreas');$('#areaFilter').disabled=!!myA;
+  document.querySelectorAll('#adminBody .admin-only').forEach(e=>e.classList.toggle('hidden',!!myA));
   $('#supWho').textContent='👤 '+curSup()+(curSupArea()?' · '+areaById(curSupArea()).name:'');
   if(REMOTE){loadAdminData();subscribeRT();clearInterval(pollT);pollT=setInterval(()=>{if(!$('#adminBody').classList.contains('hidden'))loadAdminData(true)},60000)}else renderAdmin()}
 async function saveCfg(){
   const n=(id,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:v};
   const ars=readAreas();if(!ars.length){toast('Debe existir al menos un área');return}
-  const v={lapseMs:n('cLapseMs',500),lapseWarn:n('cLapseWarn',2),attnMissWarn:n('cMiss',2),attnFalseWarn:n('cFa',3),baselinePct:n('cBase',20),darkWarn:n('cDark',10),gazeOn:$('#cGaze').checked,distractN:n('cDisN',3),distractSec:n('cDisS',8),eyesRed:n('cEyes',2),vidKbps:n('cKbps',250),audio:$('#cAudio').checked,areas:ars};
+  const v={lapseMs:n('cLapseMs',500),lapseWarn:n('cLapseWarn',2),attnMissWarn:n('cMiss',2),attnFalseWarn:n('cFa',3),baselinePct:n('cBase',20),darkWarn:n('cDark',10),gazeOn:$('#cGaze').checked,distractN:n('cDisN',3),distractSec:n('cDisS',8),eyesRed:n('cEyes',2),vidKbps:n('cKbps',250),audio:$('#cAudio').checked,areas:ars,areasV:2};
   if(REMOTE){
     const {error}=await sb.from(TCFG).upsert({id:1,valores:v,actualizado_en:new Date().toISOString()});
     if(error){toast('No se pudo guardar: '+error.message);return}
@@ -1098,20 +1101,20 @@ async function saveCfg(){
   if(!sups.length){toast('Debe existir al menos un supervisor con PIN');return}
   if(new Set(sups.map(x=>x.name)).size!==sups.length){toast('Hay nombres de supervisor repetidos');return}
   if(sups.some(x=>x.pin.length<4)){toast('Cada PIN debe tener al menos 4 dígitos');return}
-  if(setCfg({...v,sups})){openAdmin();toast('✔ Configuración y áreas guardadas')}else toast('No se pudo guardar');
+  if(setCfg({...v,sups,supsV:2})){openAdmin();toast('✔ Configuración y áreas guardadas')}else toast('No se pudo guardar');
 }
 function adminFiltered(){
   const data=adminRecords(),f=$('#filter').value.toLowerCase(),ar=$('#areaFilter').value,st=$('#statusFilter').value,dt=$('#dateFilter').value;
   return data.filter(x=>(x.name+' '+x.code+' '+x.plate).toLowerCase().includes(f)&&(!ar||x.area===ar)&&(!st||x.status===st)&&(!dt||new Date(x.date).toLocaleDateString('en-CA')===dt));
 }
-function setAreaFilter(id){$('#areaFilter').value=$('#areaFilter').value===id?'':id;renderAdmin()}
+function setAreaFilter(id){if(curSupArea())return;$('#areaFilter').value=$('#areaFilter').value===id?'':id;renderAdmin()}
 function renderAdmin(){
   const all=adminRecords(),ar=$('#areaFilter').value;
   const today=new Date().toLocaleDateString('en-CA'),isToday=x=>new Date(x.date).toLocaleDateString('en-CA')===today;
   const scope=all.filter(x=>!ar||x.area===ar),td=scope.filter(isToday);
   $('#stats').innerHTML=[['Evaluaciones hoy',td.length,'#1668d6'],['Sin alertas',td.filter(x=>x.status==='green').length,'var(--ok)'],['Revisar',td.filter(x=>x.status==='yellow').length,'var(--warn)'],['No autorizar',td.filter(x=>x.status==='red').length,'var(--bad)'],['Pendientes de validar',scope.filter(x=>!x.decision).length,'#7a4fd6']]
     .map(([t,v,c])=>`<div class="stat" style="--c:${c}"><small>${t}</small><b>${v}</b></div>`).join('');
-  $('#areaStats').innerHTML=areas().map(a=>{const t=all.filter(x=>x.area===a.id&&isToday(x)),r=t.filter(x=>x.status==='red').length,p=all.filter(x=>x.area===a.id&&!x.decision).length;
+  $('#areaStats').innerHTML=areas().filter(a=>!curSupArea()||a.id===curSupArea()).map(a=>{const t=all.filter(x=>x.area===a.id&&isToday(x)),r=t.filter(x=>x.status==='red').length,p=all.filter(x=>x.area===a.id&&!x.decision).length;
     return `<button type="button" class="${ar===a.id?'on':''}" style="--c:${esc(a.color)}" onclick="setAreaFilter('${esc(a.id)}')">${esc(a.ic)} ${esc(a.name)} <b>${t.length}</b><span class="muted">hoy</span>${r?`<span class="badge red">${r} ⛔</span>`:''}${p?`<span class="badge yellow">${p} ⏳</span>`:''}</button>`}).join('');
   const sel=adminFiltered();
   $('#rows').innerHTML=sel.map(x=>{const v=x.video;
