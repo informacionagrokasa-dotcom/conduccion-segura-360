@@ -204,6 +204,12 @@ input[type=color]{padding:4px;height:50px}
 .chapters button.on{background:#fff;color:var(--brand)}
 .vinfo{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .vinfo span{font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px;background:#f1f5fa;color:var(--mut)}
+.gz-ev{margin-top:12px;padding:12px;border-radius:14px;background:var(--warn-soft)}
+.gz-ev b{font-size:13px;color:#7a5600}
+.gz-ev>div{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.gz-ev button{background:#fff;color:var(--ink);border:1.5px solid #f0d58a;padding:7px 10px;font-size:12px;border-radius:10px;text-align:left;line-height:1.3}
+.gz-ev button:disabled{opacity:1;cursor:default}
+.gz-ev small{display:block;color:var(--mut);font-weight:600;font-size:10px}
 .vinfo span.warn{background:var(--warn-soft);color:#7a5600}
 .sup{border:2px solid var(--line);border-radius:16px;padding:16px;margin-top:20px}
 .decision{padding:13px;border-radius:12px;background:#eef3fa;font-size:14px;margin-top:10px}
@@ -410,6 +416,14 @@ tbody tr:hover{background:#f7faff}
         <div><label>% más lento que su promedio</label><input id="cBase" type="number" min="5" max="100"></div>
         <div><label>Alertar si el rostro no se ve (s)</label><input id="cDark" type="number" min="3" max="120"></div>
       </div>
+      <h3>Detección de distracción</h3>
+      <p class="muted" style="margin-top:0">El celular analiza el rostro durante la grabación (sin enviar imágenes a ningún servidor) y alerta si el conductor mira a otro lado, sale de cámara, cierra los ojos o aparece otra persona.</p>
+      <div class="grid">
+        <div><label>&nbsp;</label><label class="check" style="margin:0"><input type="checkbox" id="cGaze"><span>Activar detección de distracción</span></label></div>
+        <div><label>Alertar con N distracciones</label><input id="cDisN" type="number" min="1" max="20"></div>
+        <div><label>…o con N segundos distraído</label><input id="cDisS" type="number" min="2" max="120"></div>
+        <div><label>"No autorizar" con N cierres de ojos</label><input id="cEyes" type="number" min="1" max="10"></div>
+      </div>
       <h3>Grabación</h3>
       <div class="grid">
         <div><label>Calidad de video</label><select id="cKbps"><option value="150">Ligera · ≈ 1,1 MB/min</option><option value="250">Normal · ≈ 1,9 MB/min</option><option value="400">Alta · ≈ 3 MB/min</option></select></div>
@@ -454,7 +468,7 @@ const DEF_AREAS=[
   {id:'gim',name:'GIM',ic:'🔧',color:'#0f9a62',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nMantenimiento en campo\nInterno / Otros'},
   {id:'otros',name:'Otros',ic:'📦',color:'#7a4fd6',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'}
 ];
-const DEF_CFG={sups:[{name:'SUPERVISOR',pin:'1234',area:''}],lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,vidKbps:250,audio:false,areas:DEF_AREAS};
+const DEF_CFG={sups:[{name:'SUPERVISOR',pin:'1234',area:''}],lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS};
 const STEPS=['Área','Datos','Preguntas','Reacción','Atención','Firma','Resultado'];
 const STATUS={
   green:{ic:'✅',t:'SIN ALERTAS',s:'Puede continuar con la autorización operativa del supervisor.',lbl:'Sin alertas'},
@@ -553,6 +567,7 @@ function selectArea(id){
   if(!list.length){$('#codeSel').value='__otro';$('#code').classList.remove('hidden');$('#nameWrap').classList.remove('hidden')}
   if(!curPlates.length){$('#plateSel').value='__otra';$('#plate').classList.remove('hidden')}
   $('#camErr').classList.add('hidden');
+  gazePreload();
   goStep(1);
 }
 $('#codeSel').addEventListener('change',()=>{
@@ -608,7 +623,9 @@ async function camStart(){
   const port=(v.videoHeight||640)>=(v.videoWidth||480);
   const c=document.createElement('canvas');c.width=port?240:320;c.height=port?320:240;REC.canvas=c;REC.ctx=c.getContext('2d');
   REC.lum=document.createElement('canvas');REC.lum.width=16;REC.lum.height=12;REC.lumCtx=REC.lum.getContext('2d',{willReadFrequently:true});
+  REC.gzWarn='';REC.darkNow=false;
   drawFrame();REC.drawT=setInterval(drawFrame,1000/12);REC.lumT=setInterval(lumCheck,1000);REC.tickT=setInterval(tick,1000);tick();
+  gazeStart();
   const mime=pickMime();
   if(mime!==null){
     let src;
@@ -633,12 +650,80 @@ function drawFrame(){
   x.fillStyle='rgba(13,34,64,.82)';x.fillRect(0,H-36,W,36);
   x.fillStyle='#fff';x.font='bold 11px system-ui,Arial';x.fillText(REC.stamp,6,H-21);
   x.font='10px system-ui,Arial';x.fillText(new Date().toLocaleString('es-PE',{dateStyle:'short',timeStyle:'medium'}),6,H-7);
+  if(REC.gzWarn){x.fillStyle='rgba(212,47,69,.88)';x.fillRect(0,22,W,20);x.fillStyle='#fff';x.font='bold 11px system-ui,Arial';x.textAlign='center';x.fillText('⚠ '+REC.gzWarn.toUpperCase(),W/2,36);x.textAlign='left'}
 }
 function lumCheck(){
   const v=$('#recVideo');if(!REC.on||!v.videoWidth||!REC.track||REC.track.readyState!=='live')return;
   let avg=255;try{REC.lumCtx.drawImage(v,0,0,16,12);const d=REC.lumCtx.getImageData(0,0,16,12).data;let s=0;for(let i=0;i<d.length;i+=4)s+=d[i]*.299+d[i+1]*.587+d[i+2]*.114;avg=s/(d.length/4)}catch{}
-  const dark=avg<28;$('#recPill').classList.toggle('warn',dark);$('#recState').textContent=dark?'Muestra tu rostro':'Grabando';
+  const dark=avg<28;REC.darkNow=dark;updPill();
   if(dark){REC.dark++;REC.darkRun++;if(REC.darkRun>=3&&Date.now()-REC.lastDarkToast>8000){REC.lastDarkToast=Date.now();toast('📹 Tu rostro debe verse en la cámara');vib(80)}}else REC.darkRun=0;
+}
+function updPill(){const w=REC.gzWarn||(REC.darkNow?'Muestra tu rostro':'');$('#recPill').classList.toggle('warn',!!w);$('#recState').textContent=w||'Grabando'}
+
+/* ---------- DETECCIÓN DE DISTRACCIÓN (IA en el propio celular) ----------
+   MediaPipe Face Landmarker analiza el video ~4 veces por segundo, sin enviar imágenes a ningún servidor.
+   Detecta: cabeza girada / mirando a otro lado, rostro fuera de cámara, ojos cerrados y otra persona frente a la cámara.
+   La postura "normal" de cada conductor se calibra en los primeros segundos (cada uno sostiene el celular distinto). */
+const GZ_BASE='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const GZ_MODEL='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const GZ_LBL={away:'Mirando a otro lado',noface:'Fuera de cámara',eyes:'Ojos cerrados',multi:'Otra persona'};
+let gzLoad=null;
+function gazePreload(){
+  if(!cfg().gazeOn)return Promise.resolve(null);
+  if(!gzLoad)gzLoad=(async()=>{
+    const V=await import(GZ_BASE+'/vision_bundle.mjs');const fs=await V.FilesetResolver.forVisionTasks(GZ_BASE+'/wasm');
+    const o=d=>({baseOptions:{modelAssetPath:GZ_MODEL,delegate:d},runningMode:'VIDEO',numFaces:2,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
+    try{return await V.FaceLandmarker.createFromOptions(fs,o('GPU'))}catch{return await V.FaceLandmarker.createFromOptions(fs,o('CPU'))}
+  })().catch(e=>{console.warn('Detección de mirada no disponible',e);gzLoad=null;return null});
+  return gzLoad;
+}
+function gazeStart(){
+  REC.gz={ok:false,analyzed:0,facing:0,away:0,noface:0,multi:0,events:[],calib:[],base:null,cur:'ok',curT:0,multiT:0,lastTs:0,alerted:false};
+  gazePreload().then(fl=>{if(!fl||!REC.on)return;REC.fl=fl;REC.gz.ok=true;REC.gzT=setInterval(gazeTick,250)});
+}
+function gazeTick(){
+  const v=$('#recVideo'),g=REC.gz;
+  if(!REC.on||document.hidden||!v.videoWidth||!REC.track||REC.track.readyState!=='live'){g.lastTs=0;return}
+  const now=performance.now();let res;try{res=REC.fl.detectForVideo(v,now)}catch{return}
+  const dt=g.lastTs?Math.min(1,(now-g.lastTs)/1000):.25;g.lastTs=now;g.analyzed+=dt;
+  const faces=(res.faceLandmarks||[]).length;let st='ok';
+  if(!faces)st='noface';
+  else{
+    let yaw=0,pitch=0,blink=0;const m=res.facialTransformationMatrixes&&res.facialTransformationMatrixes[0];
+    if(m&&m.data){const d=m.data;yaw=Math.asin(Math.max(-1,Math.min(1,-d[2])))*57.3;pitch=Math.atan2(d[6],d[10])*57.3}
+    const bs=res.faceBlendshapes&&res.faceBlendshapes[0];
+    if(bs){const f=n=>(bs.categories.find(c=>c.categoryName===n)||{}).score||0;blink=Math.min(f('eyeBlinkLeft'),f('eyeBlinkRight'))}
+    if(!g.base){if(Math.abs(yaw)<22&&Math.abs(pitch)<40)g.calib.push([yaw,pitch]);if(g.calib.length>=10)g.base=[median(g.calib.map(x=>x[0])),median(g.calib.map(x=>x[1]))]}
+    const by=g.base?g.base[0]:0,bp=g.base?g.base[1]:0;
+    if(Math.abs(yaw-by)>25||Math.abs(pitch-bp)>22)st='away';else if(blink>.55)st='eyes';
+  }
+  // otra persona frente a la cámara
+  if(faces>1){g.multi+=dt;if(!g.multiT)g.multiT=now;else if(now-g.multiT>=2000&&!g.multiLogged){g.multiLogged=true;gzEvent('multi',(g.multiT-REC.t0)/1000,0);toast('👤 Solo el conductor debe estar frente a la cámara')}}
+  else{if(g.multiLogged&&g.events.length){const e=[...g.events].reverse().find(x=>x.k==='multi');if(e)e.d=Math.round((now-g.multiT)/100)/10}g.multiT=0;g.multiLogged=false}
+  if(st==='ok'||st==='eyes')g.facing+=dt;if(st==='away')g.away+=dt;if(st==='noface')g.noface+=dt;
+  if(st!==g.cur){gazeClose(now);g.cur=st;g.curT=now;g.curStep=REC.stepLbl;g.alerted=false}
+  const run=now-g.curT;
+  if(!g.alerted&&((st==='away'||st==='noface')&&run>=2000||st==='eyes'&&run>=1200)){
+    g.alerted=true;vib([120,60,120]);
+    toast(st==='eyes'?'😴 ¡Abre los ojos! Mantente atento':st==='noface'?'📹 Tu rostro debe verse en la cámara':'👀 Mira la pantalla y concéntrate');
+  }
+  REC.gzWarn=g.alerted?(st==='eyes'?'Ojos cerrados':st==='noface'?'Fuera de cámara':st==='away'?'Mira la pantalla':''):'';updPill();
+}
+function gazeClose(now){
+  const g=REC.gz;if(!g||!g.curT)return;const d=(now-g.curT)/1000;
+  if((g.cur==='away'||g.cur==='noface')&&d>=2||g.cur==='eyes'&&d>=1.2)gzEvent(g.cur,(g.curT-REC.t0)/1000,d,g.curStep);
+}
+function gzEvent(k,t,d,step){const g=REC.gz;if(g.events.length<60)g.events.push({k,t:Math.round(t*10)/10,d:Math.round(d*10)/10,step:step||REC.stepLbl})}
+function gazeStop(){
+  clearInterval(REC.gzT);const g=REC.gz;if(!g)return {ok:false};
+  if(g.ok)gazeClose(performance.now());REC.gzWarn='';
+  const r=x=>Math.round(x*10)/10;
+  return g.ok?{ok:true,analyzed:r(g.analyzed),facing:r(g.facing),away:r(g.away),noface:r(g.noface),multi:r(g.multi),events:[...g.events].sort((a,b)=>a.t-b.t)}:{ok:false};
+}
+function gazeSummary(gz){
+  if(!gz||!gz.ok)return null;
+  const dis=gz.events.filter(e=>e.k==='away'||e.k==='noface');
+  return{pct:gz.analyzed?Math.round(gz.facing/gz.analyzed*100):null,dis:dis.length,disSec:Math.round(gz.away+gz.noface),eyes:gz.events.filter(e=>e.k==='eyes').length,multi:Math.round(gz.multi)};
 }
 function tick(){$('#recTime').textContent=fmtT(elapsed())}
 function snapFrom(w,q){const c=REC.canvas;if(!c)return null;const k=document.createElement('canvas');k.width=w;k.height=Math.round(w*c.height/c.width);k.getContext('2d').drawImage(c,0,0,k.width,k.height);return k.toDataURL('image/jpeg',q)}
@@ -656,13 +741,14 @@ async function camReacquire(){
   }catch(e){toast(camErrMsg(e))}
 }
 function camStop(){return new Promise(res=>{
+  const gaze=gazeStop();
   clearInterval(REC.drawT);clearInterval(REC.lumT);clearInterval(REC.tickT);clearInterval(REC.snapT);
   const durationS=Math.round(elapsed());
   const done=()=>{if(REC.stream)REC.stream.getTracks().forEach(t=>t.stop());REC.on=false;document.body.classList.remove('recording');$('#recPill').classList.remove('big','warn');$('#recVideo').srcObject=null;
-    const blob=REC.chunks.length?new Blob(REC.chunks,{type:REC.mime||'video/webm'}):null;REC.chunks=[];res({blob,durationS})};
+    const blob=REC.chunks.length?new Blob(REC.chunks,{type:REC.mime||'video/webm'}):null;REC.chunks=[];res({blob,durationS,gaze})};
   if(REC.rec&&REC.rec.state!=='inactive'){REC.rec.onstop=done;try{REC.rec.stop()}catch{done()}setTimeout(()=>{if(REC.on)done()},4000)}else done();
 })}
-function camAbort(){if(!REC.on)return;clearInterval(REC.drawT);clearInterval(REC.lumT);clearInterval(REC.tickT);clearInterval(REC.snapT);try{REC.rec&&REC.rec.state!=='inactive'&&REC.rec.stop()}catch{}if(REC.stream)REC.stream.getTracks().forEach(t=>t.stop());REC.on=false;REC.chunks=[];document.body.classList.remove('recording');$('#recVideo').srcObject=null;$('#camLost').classList.add('hidden')}
+function camAbort(){if(!REC.on)return;gazeStop();clearInterval(REC.drawT);clearInterval(REC.lumT);clearInterval(REC.tickT);clearInterval(REC.snapT);try{REC.rec&&REC.rec.state!=='inactive'&&REC.rec.stop()}catch{}if(REC.stream)REC.stream.getTracks().forEach(t=>t.stop());REC.on=false;REC.chunks=[];document.body.classList.remove('recording');$('#recVideo').srcObject=null;$('#camLost').classList.add('hidden')}
 function togglePreview(){$('#recPill').classList.toggle('big')}
 function cancelEval(){if(!confirm('¿Cancelar la evaluación? Se descartará la grabación y tendrás que empezar de nuevo.'))return;camAbort();newEvaluation()}
 
@@ -816,6 +902,13 @@ function evaluate(a,pv,att,base,C,hour,interr,vid){
     if(vid.camLost>0)yel.push(`La grabación se interrumpió ${vid.camLost} ${vid.camLost>1?'veces':'vez'}`);
     if(vid.dark>=(C.darkWarn||10))yel.push(`Rostro no visible o cámara tapada durante ${vid.dark} s`);
     if(vid.lost)yel.push('No se pudo guardar el video en el celular (memoria llena)');
+    const g=gazeSummary(vid.gaze);
+    if(g){
+      if(g.dis>=(C.distractN||3)||g.disSec>=(C.distractSec||8))yel.push(`Desconcentrado: miró a otro lado o salió de cámara ${g.dis} ${g.dis===1?'vez':'veces'} (${g.disSec} s en total)`);
+      if(g.eyes>=(C.eyesRed||2))red.push(`Cerró los ojos en ${g.eyes} ocasiones durante la evaluación (posible microsueño)`);
+      else if(g.eyes>0)yel.push('Cerró los ojos por más de 1 segundo durante la evaluación');
+      if(g.multi>=3)yel.push('Se detectó otra persona frente a la cámara');
+    }
   }
   const score=Math.max(0,Math.min(100,100-red.length*22-yel.length*7-pv.lapses*3-att.miss*3-att.fa*2));
   return{status:red.length?'red':yel.length?'yellow':'green',red,yel,score};
@@ -829,7 +922,7 @@ async function finish(){
   const C=cfg(),now=new Date(),id=crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
   const sigC=$('#sig'),sc=document.createElement('canvas');sc.width=360;sc.height=Math.round(360*sigC.height/sigC.width)||120;const sx=sc.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,sc.width,sc.height);sx.drawImage(sigC,0,0,sc.width,sc.height);
   const signature=sc.toDataURL('image/jpeg',.7);
-  const video={mode:REC.mode,mime:(REC.mime||'').split(';')[0],size:vr.blob?vr.blob.size:0,durationS:vr.durationS,markers:REC.markers,camLost:REC.camLost,dark:REC.dark,snaps:REC.snaps.length};
+  const video={mode:REC.mode,mime:(REC.mime||'').split(';')[0],size:vr.blob?vr.blob.size:0,durationS:vr.durationS,markers:REC.markers,camLost:REC.camLost,dark:REC.dark,snaps:REC.snaps.length,gaze:vr.gaze};
   const media={buf:null,mime:video.mime,thumbs:REC.thumbs,snaps:REC.snaps,signature};
   try{if(vr.blob)media.buf=await vr.blob.arrayBuffer();await mediaPut(id,media)}
   catch(e){console.warn('IDB',e);video.lost=!!vr.blob;video.size=0;try{await mediaPut(id,{...media,buf:null})}catch{}}
@@ -852,7 +945,17 @@ async function finish(){
 /* ---------- reporte (resultado + detalle supervisor) ---------- */
 function videoInfoHTML(v){
   if(!v)return '';
-  return `<div class="vinfo"><span>📹 ${v.mode==='snaps'?'Capturas ('+v.snaps+')':fmtT(v.durationS)+' · '+fmtMB(v.size)}</span>${v.camLost?`<span class="warn">Interrumpida ${v.camLost}×</span>`:''}${v.dark?`<span class="${v.dark>=(cfg().darkWarn||10)?'warn':''}">Rostro no visible ${v.dark} s</span>`:''}${v.lost?'<span class="warn">Video no guardado</span>':''}</div>`;
+  return `<div class="vinfo"><span>📹 ${v.mode==='snaps'?'Capturas ('+v.snaps+')':fmtT(v.durationS)+' · '+fmtMB(v.size)}</span>${v.camLost?`<span class="warn">Interrumpida ${v.camLost}×</span>`:''}${v.dark?`<span class="${v.dark>=(cfg().darkWarn||10)?'warn':''}">Rostro no visible ${v.dark} s</span>`:''}${v.lost?'<span class="warn">Video no guardado</span>':''}${gazeChips(v)}</div>`;
+}
+function gazeChips(v){
+  if(!v.gaze)return '';const g=gazeSummary(v.gaze),C=cfg();
+  if(!g)return '<span>👀 Detección de distracción no disponible en este celular</span>';
+  return `<span class="${g.pct!=null&&g.pct<85?'warn':''}">👀 Mirando la pantalla ${g.pct??'—'}%</span>${g.dis?`<span class="${g.dis>=(C.distractN||3)||g.disSec>=(C.distractSec||8)?'warn':''}">Distracciones ${g.dis} (${g.disSec} s)</span>`:''}${g.eyes?`<span class="warn">Ojos cerrados ${g.eyes}×</span>`:''}${g.multi>=3?'<span class="warn">Otra persona</span>':''}`;
+}
+function gazeEventsHTML(v,admin){
+  const ev=(v.gaze&&v.gaze.events)||[];if(!ev.length)return '';
+  const ic={away:'👀',noface:'🚫',eyes:'😴',multi:'👤'};
+  return `<div class="gz-ev"><b>Momentos de distracción${admin?' (toca para verlos en el video)':''}</b><div>${ev.map(e=>`<button type="button" ${admin?`onclick="seekTo(${+e.t})"`:'disabled'}>${ic[e.k]||'⚠️'} ${esc(GZ_LBL[e.k]||e.k)} · ${fmtT(e.t)}${e.d?` (${e.d} s)`:''}<small>${esc(e.step||'')}</small></button>`).join('')}</div></div>`;
 }
 function mediaHTML(r,admin,m){
   const v=r.video||{},thumbs=(m&&m.thumbs)||[],snaps=(m&&m.snaps)||[];
@@ -864,6 +967,7 @@ function mediaHTML(r,admin,m){
   else if(admin&&v.size&&!REMOTE){h+='<p class="muted">El video no está disponible en este dispositivo.</p>'}
   else if(!admin&&v.mode!=='snaps'&&!v.lost){h+='<p class="muted" style="margin:0">✔ Tu evaluación quedó grabada y se enviará a tu supervisor.</p>'}
   h+=videoInfoHTML(v);
+  h+=gazeEventsHTML(v,admin&&m&&m.videoUrl);
   if(snaps.length)h+=`<div class="thumbs" style="margin-top:10px">${snaps.map(s=>`<figure><img src="${s.img}" alt="Captura">${fmtT(s.t)}</figure>`).join('')}</div>`;
   else if(thumbs.length)h+=`<div class="thumbs" style="margin-top:10px">${thumbs.map(s=>`<figure ${admin?`onclick="seekTo(${+s.t})"`:''}><img src="${s.img}" alt="${esc(s.l)}">${esc(s.l)} · ${fmtT(s.t)}</figure>`).join('')}</div>`;
   return h;
@@ -971,7 +1075,7 @@ function readAreas(){
 }
 function openAdmin(){
   $('#pinGate').classList.add('hidden');$('#adminBody').classList.remove('hidden');const C=cfg();
-  $('#cLapseMs').value=C.lapseMs;$('#cLapseWarn').value=C.lapseWarn;$('#cMiss').value=C.attnMissWarn;$('#cFa').value=C.attnFalseWarn;$('#cBase').value=C.baselinePct;$('#cDark').value=C.darkWarn;$('#cKbps').value=String(C.vidKbps);$('#cAudio').checked=!!C.audio;
+  $('#cLapseMs').value=C.lapseMs;$('#cLapseWarn').value=C.lapseWarn;$('#cMiss').value=C.attnMissWarn;$('#cFa').value=C.attnFalseWarn;$('#cBase').value=C.baselinePct;$('#cDark').value=C.darkWarn;$('#cGaze').checked=C.gazeOn!==false;$('#cDisN').value=C.distractN;$('#cDisS').value=C.distractSec;$('#cEyes').value=C.eyesRed;$('#cKbps').value=String(C.vidKbps);$('#cAudio').checked=!!C.audio;
   $('#supList').innerHTML=C.sups.map(x=>supRow(x.name,x.pin,x.area||'')).join('');
   $('#areaList').innerHTML=C.areas.map(areaRow).join('');
   $('#areaFilter').innerHTML=areaOpts(curSupArea(),'Todas las áreas');
@@ -980,7 +1084,7 @@ function openAdmin(){
 async function saveCfg(){
   const n=(id,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:v};
   const ars=readAreas();if(!ars.length){toast('Debe existir al menos un área');return}
-  const v={lapseMs:n('cLapseMs',500),lapseWarn:n('cLapseWarn',2),attnMissWarn:n('cMiss',2),attnFalseWarn:n('cFa',3),baselinePct:n('cBase',20),darkWarn:n('cDark',10),vidKbps:n('cKbps',250),audio:$('#cAudio').checked,areas:ars};
+  const v={lapseMs:n('cLapseMs',500),lapseWarn:n('cLapseWarn',2),attnMissWarn:n('cMiss',2),attnFalseWarn:n('cFa',3),baselinePct:n('cBase',20),darkWarn:n('cDark',10),gazeOn:$('#cGaze').checked,distractN:n('cDisN',3),distractSec:n('cDisS',8),eyesRed:n('cEyes',2),vidKbps:n('cKbps',250),audio:$('#cAudio').checked,areas:ars};
   if(REMOTE){
     const {error}=await sb.from(TCFG).upsert({id:1,valores:v,actualizado_en:new Date().toISOString()});
     if(error){toast('No se pudo guardar: '+error.message);return}
@@ -1006,7 +1110,7 @@ function renderAdmin(){
     return `<button type="button" class="${ar===a.id?'on':''}" style="--c:${esc(a.color)}" onclick="setAreaFilter('${esc(a.id)}')">${esc(a.ic)} ${esc(a.name)} <b>${t.length}</b><span class="muted">hoy</span>${r?`<span class="badge red">${r} ⛔</span>`:''}${p?`<span class="badge yellow">${p} ⏳</span>`:''}</button>`}).join('');
   const sel=adminFiltered();
   $('#rows').innerHTML=sel.map(x=>{const v=x.video;
-    const vid=!v?'—':v.mode==='snaps'?'🖼️ Capturas':v.lost?'⚠️ No guardado':(REMOTE&&v.size&&!x.videoPath)?'⏳ Subiendo':`📹 ${fmtT(v.durationS)}${(v.camLost||v.dark>=(cfg().darkWarn||10))?' ⚠️':''}`;
+    const vid=!v?'—':v.mode==='snaps'?'🖼️ Capturas':v.lost?'⚠️ No guardado':(REMOTE&&v.size&&!x.videoPath)?'⏳ Subiendo':`📹 ${fmtT(v.durationS)}${(v.camLost||v.dark>=(cfg().darkWarn||10))?' ⚠️':''}`+((g=>g&&(g.dis||g.eyes)?` · 👀 ${g.dis}${g.eyes?' · 😴 '+g.eyes:''}`:'')(gazeSummary(v&&v.gaze)));
     return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${x.answers.kss?esc(x.answers.kss)+' / 5':'—'}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
 }
 async function openDetail(id){
@@ -1030,8 +1134,8 @@ function closeModal(){const vp=$('#vp');if(vp){vp.pause();vp.removeAttribute('sr
 function printModal(){document.body.classList.add('print-modal');window.print();setTimeout(()=>document.body.classList.remove('print-modal'),500)}
 function exportCSV(){
   const data=adminFiltered();
-  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','Somnolencia (1-5)','Sueño 12h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Malestar','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
-  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
+  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','Somnolencia (1-5)','Sueño 12h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Malestar','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Mirando la pantalla (%)','Distracciones','Segundos distraído','Ojos cerrados','Otra persona (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
+  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,...((g=>g?[g.pct,g.dis,g.disSec,g.eyes,g.multi]:['','','','',''])(gazeSummary(v.gaze))),[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
   const csv=[H,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download='ConduccionSegura_evaluaciones_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
