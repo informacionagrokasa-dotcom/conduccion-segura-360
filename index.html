@@ -466,9 +466,12 @@ const DEF_AREAS=[
    drivers:'384629, VEGA TORRES ROSMELIO ANGEL\n435671, GARCIA CABALLERO PEDRO VERON\n436261, MALCA ROSARIO JOSE WILLIAM\n419481, NIETO HIDALGO SAMUEL HECTOR\n448216, BARRON ESPINOZA HUGO ROLANDO\n431076, NAVARRO SIPAN MIGUEL ANTONIO\n440809, CATIRRE BORJA GIANCARLO ALONSO',
    plates:'AVB-775, BHS-906, BTC-791, CMD-814',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'},
   {id:'gim',name:'GIM',ic:'🔧',color:'#0f9a62',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nMantenimiento en campo\nInterno / Otros'},
+  {id:'topico',name:'Tópico',ic:'🩺',color:'#d6336c',
+   drivers:'TOP01, FLORES GOMERO DAVID\nTOP02, BOCANEGRA ROMERO ELEAZAR\nTOP03, BRAVO ESPINOZA JORGE LUIS',
+   plates:'2283-XA, 4336-BC, 1638-1B',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'},
   {id:'otros',name:'Otros',ic:'📦',color:'#7a4fd6',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'}
 ];
-const DEF_CFG={sups:[{name:'SUPERVISOR',pin:'1234',area:''}],lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS};
+const DEF_CFG={sups:[{name:'SUPERVISOR',pin:'1234',area:''}],lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS,areasV:2};
 const STEPS=['Área','Datos','Preguntas','Reacción','Atención','Firma','Resultado'];
 const STATUS={
   green:{ic:'✅',t:'SIN ALERTAS',s:'Puede continuar con la autorización operativa del supervisor.',lbl:'Sin alertas'},
@@ -489,8 +492,10 @@ const KSS=[[1,'Muy despierto, totalmente alerta'],[2,'Despierto y alerta'],[3,'N
 const SLEEP_LBL={'8+':'Más de 8 h','5-8':'5–8 h','<5':'< 5 h'};
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function cfg(){let c;try{c={...DEF_CFG,...JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}}catch{c={...DEF_CFG}}
-  if(!c.sups||!c.sups.length)c.sups=DEF_CFG.sups;if(!Array.isArray(c.areas)||!c.areas.length)c.areas=DEF_AREAS;return c}
+function cfg(){let c,r={};try{r=JSON.parse(localStorage.getItem(CFG_KEY)||'{}')||{}}catch{}c={...DEF_CFG,...r};
+  if(!c.sups||!c.sups.length)c.sups=DEF_CFG.sups;if(!Array.isArray(c.areas)||!c.areas.length)c.areas=DEF_AREAS;
+  if(Array.isArray(r.areas)&&r.areas.length&&(r.areasV||1)<2){const ids=new Set(c.areas.map(a=>a.id));c.areas=[...c.areas,...DEF_AREAS.filter(a=>a.id==='topico'&&!ids.has(a.id))];c.areasV=2}
+  return c}
 function setCfg(c){try{localStorage.setItem(CFG_KEY,JSON.stringify(c));return true}catch{return false}}
 function curSup(){if(REMOTE)return supName;try{return sessionStorage.getItem('cs360_sup')||''}catch{return ''}}
 function curSupArea(){if(REMOTE)return supArea;const u=cfg().sups.find(x=>x.name===curSup());return u?u.area||'':''}

@@ -1,7 +1,7 @@
 # Conducción Segura 360 · Multiárea
 
 Evaluación preventiva de conductores (fatiga, reacción y atención) para varias áreas
-(Seguridad, GAG, GIM, Otros…), **grabada en video de principio a fin** en lugar de la selfie.
+(Seguridad, GAG, GIM, Tópico, Otros…), **grabada en video de principio a fin** en lugar de la selfie.
 
 ## Flujo del conductor
 1. **Área**: elige su área o departamento.
