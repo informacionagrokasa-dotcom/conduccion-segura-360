@@ -131,6 +131,11 @@ input[type=color]{padding:4px;height:50px}
 .lamp.g.on{background:#20e08f;box-shadow:0 0 40px #20e08f,0 0 100px #20e08f99}
 .pad-msg{font-size:22px;font-weight:800;text-align:center;min-height:30px}
 .pad.go{background:radial-gradient(circle at 50% 30%,#14553b,#0a2419)}
+.pad.stop{background:radial-gradient(circle at 50% 30%,#4a1b26,#1d0b10)}
+.pad.amber{background:radial-gradient(circle at 50% 30%,#4d3d10,#1f1806)}
+.pvt-target{font-size:17px;font-weight:800;padding:8px 16px;border-radius:999px;background:var(--tc);color:#fff;box-shadow:0 0 22px var(--tc);text-shadow:0 1px 2px #0006}
+.pvt-target.pulse{animation:tpulse .5s 3}
+@keyframes tpulse{50%{transform:scale(1.15)}}
 .pad.early{animation:shake .35s}
 @keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 .pbar{height:8px;width:100%;max-width:280px;background:#ffffff22;border-radius:8px;overflow:hidden}
@@ -318,12 +323,13 @@ tbody tr:hover{background:#f7faff}
   <!-- 3 · Reacción -->
   <section id="s3" class="card hidden">
     <h2>🚦 Prueba de reacción</h2>
-    <p class="muted">Cuando el semáforo se ponga en <b style="color:var(--ok)">VERDE</b>, toca la pantalla lo más rápido que puedas. Si tocas en rojo, cuenta como anticipación. Son 6 luces (≈ 30 segundos).</p>
+    <p class="muted">Arriba del semáforo verás <b>qué color debes tocar</b>: <b style="color:var(--ok)">VERDE</b>, <b style="color:#c99700">AMARILLO</b> o <b style="color:var(--bad)">ROJO</b>. <b>El color cambia durante la prueba</b>: toca lo más rápido que puedas solo cuando se encienda ese color; si se enciende otro, <b>no toques</b>. Son 10 luces (≈ 50 segundos).</p>
     <div class="pad" id="pad">
+      <div class="pvt-target hidden" id="pvtTarget"></div>
       <div class="light"><div class="lamp r" id="lr"></div><div class="lamp y" id="ly"></div><div class="lamp g" id="lg"></div></div>
       <div class="pad-msg" id="padMsg">Toca «Iniciar»</div>
       <div class="pbar"><i id="pvtProg"></i></div>
-      <div class="last" id="pvtLast">0 / 6</div>
+      <div class="last" id="pvtLast">Luz 0 de 10</div>
     </div>
     <div class="actions" id="pvtStartWrap"><button class="btn-big" onclick="pvtStart()">Iniciar prueba</button></div>
     <div id="pvtLive" class="hidden"><h3>Tus tiempos</h3><div class="bars" id="pvtBars"></div>
@@ -466,7 +472,7 @@ const DEF_AREAS=[
   {id:'otros',name:'Otros',ic:'📦',color:'#7a4fd6',drivers:'',plates:'',routes:'Barranca → Fundo\nFundo → Barranca\nInterno / Otros'}
 ];
 const DEF_SUPS=[{name:'SUPERVISOR',pin:'1234',area:''},{name:'SUPERVISOR SEGURIDAD',pin:'2101',area:'seguridad'},{name:'SUPERVISOR GAG',pin:'2202',area:'gag'},{name:'SUPERVISOR GIM',pin:'2303',area:'gim'},{name:'SUPERVISOR TÓPICO',pin:'2404',area:'topico'},{name:'SUPERVISOR OTROS',pin:'2505',area:'otros'}];
-const DEF_CFG={sups:DEF_SUPS,supsV:2,lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,vidKbps:250,audio:false,areas:DEF_AREAS,areasV:2};
+const DEF_CFG={sups:DEF_SUPS,supsV:2,lapseMs:500,lapseWarn:2,attnMissWarn:2,attnFalseWarn:3,baselinePct:20,darkWarn:10,gazeOn:true,distractSec:8,distractN:3,eyesRed:2,colorErrWarn:2,vidKbps:250,audio:false,areas:DEF_AREAS,areasV:2};
 const STEPS=['Área','Datos','Preguntas','Reacción','Atención','Firma','Resultado'];
 const STATUS={
   green:{ic:'✅',t:'SIN ALERTAS',s:'Puede continuar con la autorización operativa del supervisor.',lbl:'Sin alertas'},
@@ -793,36 +799,51 @@ function qBack(){if(qi>0){qi--;renderQ()}}
 
 /* ---------- prueba de reacción (tipo PVT) ---------- */
 const PVT_N=6;let pvt={};
-function setLight(s){$('#lr').classList.toggle('on',s==='wait');$('#ly').classList.toggle('on',s==='early');$('#lg').classList.toggle('on',s==='go');$('#pad').classList.toggle('go',s==='go')}
-function pvtReset(){clearTimeout(pvt.tm);pvt={i:0,trials:[],early:0,state:'idle'};setLight('');$('#padMsg').textContent='Toca «Iniciar»';$('#pvtProg').style.width='0';$('#pvtLast').textContent='0 / '+PVT_N;$('#pvtStartWrap').classList.remove('hidden');$('#pvtLive').classList.add('hidden');$('#pvtDone').classList.add('hidden');$('#pvtBars').innerHTML=''}
-function pvtStart(){pvtReset();testing=true;$('#pvtStartWrap').classList.add('hidden');$('#pvtLive').classList.remove('hidden');pvt.state='pause';$('#padMsg').textContent='Prepárate…';pvt.tm=setTimeout(pvtNext,800)}
+const LAMP_LBL={r:'ROJO',y:'AMARILLO',g:'VERDE'},LAMP_IC={r:'🔴',y:'🟡',g:'🟢'},LAMP_COL={r:'#e8384f',y:'#d9a400',g:'#14b877'};
+function setLight(c){$('#lr').classList.toggle('on',c==='r');$('#ly').classList.toggle('on',c==='y');$('#lg').classList.toggle('on',c==='g');$('#pad').classList.toggle('go',c==='g');$('#pad').classList.toggle('stop',c==='r');$('#pad').classList.toggle('amber',c==='y')}
+function shuf(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+// 3 bloques (verde, amarillo, rojo en orden aleatorio, empezando casi siempre por verde): 6 luces "toca" y 4 "no toques"
+function pvtSeq(){const order=Math.random()<.7?['g',...shuf(['y','r'])]:shuf(['g','y','r']),sizes=[4,3,3],out=[];
+  order.forEach((t,b)=>{const others=['r','y','g'].filter(x=>x!==t),items=[t,t,...Array(sizes[b]-2).fill(0).map(()=>others[Math.random()*2|0])];
+    shuf(items);if(items[0]!==t&&b===0){const k=items.indexOf(t);[items[0],items[k]]=[items[k],items[0]]}items.forEach(c=>out.push({c,t}))});return out}
+function pvtProg(){const n=pvt.seq.length;$('#pvtProg').style.width=(pvt.k/n*100)+'%';$('#pvtLast').textContent='Luz '+pvt.k+' de '+n}
+function pvtShake(){const p=$('#pad');p.classList.remove('early');void p.offsetWidth;p.classList.add('early');vib([60,40,60])}
+function pvtShowTarget(t,pulse){const el=$('#pvtTarget');if(!t){el.classList.add('hidden');return}el.classList.remove('hidden');el.style.setProperty('--tc',LAMP_COL[t]);el.textContent='Toca solo en: '+LAMP_IC[t]+' '+LAMP_LBL[t];if(pulse){el.classList.remove('pulse');void el.offsetWidth;el.classList.add('pulse')}}
+function pvtReset(){clearTimeout(pvt.tm);pvt={k:0,seq:pvtSeq(),trials:[],early:0,colorErr:0,state:'idle',tgt:null};setLight('');pvtShowTarget(null);$('#padMsg').textContent='Toca «Iniciar»';pvtProg();$('#pvtStartWrap').classList.remove('hidden');$('#pvtLive').classList.add('hidden');$('#pvtDone').classList.add('hidden');$('#pvtBars').innerHTML=''}
+function pvtStart(){pvtReset();testing=true;$('#pvtStartWrap').classList.add('hidden');$('#pvtLive').classList.remove('hidden');pvt.state='pause';$('#padMsg').textContent='Prepárate…';pvt.tm=setTimeout(pvtNext,900)}
 function pvtNext(){
-  if(pvt.i>=PVT_N)return pvtEnd();
-  pvt.state='wait';setLight('wait');$('#padMsg').textContent='Espera la luz verde…';
+  if(pvt.k>=pvt.seq.length)return pvtEnd();
+  const it=pvt.seq[pvt.k];
+  if(it.t!==pvt.tgt){const first=!pvt.tgt;pvt.tgt=it.t;pvt.state='pause';setLight('');pvtShowTarget(it.t,true);
+    $('#padMsg').textContent=(first?'Toca solo cuando se encienda ':'🔄 ¡CAMBIO! Ahora toca solo en ')+LAMP_LBL[it.t];vib(first?0:[40,40,40]);
+    pvt.tm=setTimeout(pvtNext,first?1800:2200);return}
+  pvt.state='wait';setLight('');$('#padMsg').textContent='Atento… solo '+LAMP_LBL[it.t];
   pvt.tm=setTimeout(()=>{
-    pvt.state='go';pvt.t0=performance.now();setLight('go');$('#padMsg').textContent='¡TOCA AHORA!';
-    pvt.tm=setTimeout(()=>pvtRecord(null),3000);
-  },2000+Math.random()*4000);
+    setLight(it.c);
+    if(it.c===it.t){pvt.state='go';pvt.t0=performance.now();$('#padMsg').textContent='¡TOCA AHORA!';pvt.tm=setTimeout(()=>pvtRecord(null),3000)}
+    else{pvt.state='nogo';$('#padMsg').textContent='✋ No toques';pvt.tm=setTimeout(()=>{pvt.k++;pvt.state='pause';setLight('');$('#padMsg').textContent='✔ Bien, no tocaste';pvtProg();pvt.tm=setTimeout(pvtNext,700)},1300)}
+  },1300+Math.random()*2700);
 }
 function pvtRecord(ms){
-  pvt.trials.push(ms);pvt.i++;pvt.state='pause';setLight('');
+  pvt.trials.push(ms);pvt.k++;pvt.state='pause';setLight('');
   const C=cfg();
   $('#padMsg').textContent=ms==null?'⏱️ Sin respuesta':ms+' ms '+(ms<350?'⚡':ms<C.lapseMs?'👍':'🐢');
-  $('#pvtProg').style.width=(pvt.i/PVT_N*100)+'%';$('#pvtLast').textContent=pvt.i+' / '+PVT_N;
+  pvtProg();
   $('#pvtBars').innerHTML=barsHTML(pvt.trials,C.lapseMs);
   pvt.tm=setTimeout(pvtNext,900);
 }
 function pvtTap(e){
   e.preventDefault();
-  if(pvt.state==='wait'){clearTimeout(pvt.tm);pvt.early++;pvt.state='pause';setLight('early');$('#padMsg').textContent='¡Muy pronto! Espera el verde';const p=$('#pad');p.classList.remove('early');void p.offsetWidth;p.classList.add('early');vib([60,40,60]);pvt.tm=setTimeout(pvtNext,1200);return}
+  if(pvt.state==='wait'){clearTimeout(pvt.tm);pvt.early++;pvt.state='pause';$('#padMsg').textContent='¡Muy pronto! Espera la luz';pvtShake();pvt.tm=setTimeout(pvtNext,1200);return}
+  if(pvt.state==='nogo'){clearTimeout(pvt.tm);const it=pvt.seq[pvt.k];pvt.colorErr++;pvt.k++;pvt.state='pause';$('#padMsg').textContent='✋ ¡Era '+LAMP_LBL[it.c]+'! Solo toca en '+LAMP_LBL[it.t];pvtShake();pvtProg();pvt.tm=setTimeout(()=>{setLight('');pvtNext()},1300);return}
   if(pvt.state==='go'){clearTimeout(pvt.tm);const ms=Math.round(performance.now()-pvt.t0);if(ms<100){pvt.early++;pvtRecord(null);return}vib(20);pvtRecord(ms)}
 }
 $('#pad').addEventListener('pointerdown',pvtTap);
-function pvtStats(trials,early,lapseMs){const v=trials.filter(x=>x!=null);return{trials,early,valid:v.length,median:median(v),mean:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null,slowest:v.length?Math.max(...v):null,lapses:trials.filter(x=>x==null||x>=lapseMs).length,noresp:trials.filter(x=>x==null).length}}
+function pvtStats(trials,early,lapseMs,colorErr=0,nogo=0){const v=trials.filter(x=>x!=null);return{trials,early,colorErr,nogo,valid:v.length,median:median(v),mean:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null,slowest:v.length?Math.max(...v):null,lapses:trials.filter(x=>x==null||x>=lapseMs).length,noresp:trials.filter(x=>x==null).length}}
 function pvtEnd(){
-  testing=false;setLight('');$('#padMsg').textContent='✔ Prueba completada';
-  const C=cfg();session.pvt=pvtStats(pvt.trials,pvt.early,C.lapseMs);const s=session.pvt;
-  $('#pvtSummary').innerHTML=metric('Reacción típica',s.median?s.median+' ms':'—')+metric('Respuestas lentas',s.lapses,s.lapses>=C.lapseWarn?'warn':'')+metric('Anticipaciones',s.early,s.early>=3?'warn':'');
+  testing=false;setLight('');pvtShowTarget(null);$('#padMsg').textContent='✔ Prueba completada';
+  const C=cfg();session.pvt=pvtStats(pvt.trials,pvt.early,C.lapseMs,pvt.colorErr,pvt.seq.filter(x=>x.c!==x.t).length);const s=session.pvt;
+  $('#pvtSummary').innerHTML=metric('Reacción típica',s.median?s.median+' ms':'—')+metric('Respuestas lentas',s.lapses,s.lapses>=C.lapseWarn?'warn':'')+metric('Tocó el color equivocado',`${s.colorErr} de ${s.nogo}`,s.colorErr>=(C.colorErrWarn||2)?'warn':'')+metric('Anticipaciones',s.early,s.early>=3?'warn':'');
   $('#pvtDone').classList.remove('hidden');
 }
 function barsHTML(trials,lapseMs){return trials.map(ms=>{const v=ms==null?1000:Math.min(ms,1000);const c=ms==null||ms>=lapseMs?'bad':ms>=350?'warn':'ok';return `<i class="bar ${c}" style="height:${Math.max(6,v/10)}%" title="${ms==null?'Sin respuesta':ms+' ms'}"></i>`}).join('')}
@@ -896,6 +917,7 @@ function evaluate(a,pv,att,base,C,hour,interr,vid){
   if(hour<6)yel.push('Horario de madrugada (mayor riesgo de somnolencia)');
   if(pv.lapses>=C.lapseWarn)yel.push(`${pv.lapses} respuestas lentas o sin respuesta en reacción (≥ ${C.lapseMs} ms)`);
   if(pv.early>=3)yel.push(`${pv.early} anticipaciones en la prueba de reacción`);
+  if((pv.colorErr||0)>=(C.colorErrWarn||2))yel.push(`Tocó ${pv.colorErr} ${pv.colorErr===1?'vez':'veces'} un color que no correspondía en la prueba de reacción (impulsividad / falta de atención)`);
   if(att.miss>=C.attnMissWarn)yel.push(`${att.miss} señales de PARE no detectadas`);
   if(att.fa>=C.attnFalseWarn)yel.push(`${att.fa} falsas alarmas en atención`);
   if(base&&pv.median&&pv.median>base.median*(1+C.baselinePct/100))yel.push(`Reacción ${Math.round((pv.median/base.median-1)*100)}% más lenta que su promedio habitual (${base.median} ms)`);
@@ -985,6 +1007,7 @@ function reportHTML(r,admin,m){
     ${metric('Sueño 12 h',SLEEP_LBL[r.answers.sleep]||'—',r.answers.sleep==='<5'?'bad':'')}
     ${metric('Reacción típica',pv&&pv.median?pv.median+' ms':'—')}
     ${metric('Respuestas lentas',pv?pv.lapses:'—',pv&&pv.lapses>=C.lapseWarn?'warn':'')}
+    ${pv&&pv.nogo?metric('Tocó el color equivocado',`${pv.colorErr||0} de ${pv.nogo}`,(pv.colorErr||0)>=(C.colorErrWarn||2)?'warn':''):''}
     ${metric('Anticipaciones',pv?pv.early:'—',pv&&pv.early>=3?'warn':'')}
     ${metric('PARE detectados',a?`${a.hits} / ${a.targets}`:'—',a&&a.miss>=C.attnMissWarn?'warn':'')}
     ${metric('Falsas alarmas',a?a.fa:'—',a&&a.fa>=C.attnFalseWarn?'warn':'')}
@@ -1148,8 +1171,8 @@ function closeModal(){const vp=$('#vp');if(vp){vp.pause();vp.removeAttribute('sr
 function printModal(){document.body.classList.add('print-modal');window.print();setTimeout(()=>document.body.classList.remove('print-modal'),500)}
 function exportCSV(){
   const data=adminFiltered();
-  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','Somnolencia (1-5)','Sueño 12h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Malestar','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Mirando la pantalla (%)','Distracciones','Segundos distraído','Ojos cerrados','Otra persona (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
-  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,...((g=>g?[g.pct,g.dis,g.disSec,g.eyes,g.multi]:['','','','',''])(gazeSummary(v.gaze))),[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
+  const H=['Fecha','Turno','Área','Código','Nombre','Placa','Ruta','Estado','Índice','Somnolencia (1-5)','Sueño 12h','Horas despierto','Descanso','Microsueño','Dificultad despierto','Malestar','Concentrado','Reacción mediana (ms)','Reacción media (ms)','Resp. lentas','Sin respuesta','Anticipaciones','Toques en color equivocado','PARE acertados','Omisiones','Falsas alarmas','Promedio habitual (ms)','Salidas de app','Video (s)','Video (MB)','Cortes de cámara','Rostro no visible (s)','Mirando la pantalla (%)','Distracciones','Segundos distraído','Ojos cerrados','Otra persona (s)','Alertas','Decisión','Supervisor','Observación','Fecha decisión'];
+  const rows=data.map(x=>{const a=x.answers,p=x.pvt||{},t=x.attn||{},d=x.decision||{},v=x.video||{};return[x.date,x.shift,areaById(x.area).name,x.code,x.name,x.plate,x.route,STATUS[x.status].lbl,x.score,a.kss,a.sleep,a.awakeH,a.rest,a.microsleep,a.awake,a.symptoms,a.focus,p.median,p.mean,p.lapses,p.noresp,p.early,p.colorErr??'',t.hits,t.miss,t.fa,x.baseline?x.baseline.median:'',x.interruptions,v.durationS,v.size?(v.size/1048576).toFixed(2):'',v.camLost,v.dark,...((g=>g?[g.pct,g.dis,g.disSec,g.eyes,g.multi]:['','','','',''])(gazeSummary(v.gaze))),[...x.red,...x.yel].join(' | '),d.decision,d.by,d.note,d.at]});
   const csv=[H,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download='ConduccionSegura_evaluaciones_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
