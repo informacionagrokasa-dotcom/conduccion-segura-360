@@ -370,17 +370,11 @@ tbody tr:hover{background:#f7faff}
   <section id="pinGate" class="card pin">
     <div style="font-size:42px">🔒</div>
     <h2>Acceso de supervisor</h2>
-    <div class="local-only">
+    <div>
       <p class="muted">Selecciona tu usuario e ingresa tu PIN.</p>
       <select id="supSel" style="margin-bottom:10px"></select>
       <input id="pinIn" placeholder="PIN" type="password" inputmode="numeric" maxlength="8" onkeydown="if(event.key==='Enter')checkPin()">
-      <div class="actions" style="justify-content:center"><button onclick="checkPin()">Ingresar</button></div>
-    </div>
-    <div class="remote-only">
-      <p class="muted">Ingresa con tu correo y contraseña de supervisor.</p>
-      <input id="emIn" type="email" placeholder="correo@empresa.com" autocomplete="username" style="margin-bottom:10px;text-align:left;font-size:16px;letter-spacing:0">
-      <input id="pwIn" type="password" placeholder="Contraseña" autocomplete="current-password" style="text-align:left;font-size:16px;letter-spacing:0" onkeydown="if(event.key==='Enter')remoteLogin()">
-      <div class="actions" style="justify-content:center"><button id="loginBtn" onclick="remoteLogin()">Ingresar</button></div>
+      <div class="actions" style="justify-content:center"><button id="loginBtn" onclick="checkPin()">Ingresar</button></div>
     </div>
   </section>
   <div id="adminBody" class="hidden">
@@ -429,9 +423,9 @@ tbody tr:hover{background:#f7faff}
         <div><label>Calidad de video</label><select id="cKbps"><option value="150">Ligera · ≈ 1,1 MB/min</option><option value="250">Normal · ≈ 1,9 MB/min</option><option value="400">Alta · ≈ 3 MB/min</option></select></div>
         <div><label>&nbsp;</label><label class="check" style="margin:0"><input type="checkbox" id="cAudio"><span>Grabar también audio</span></label></div>
       </div>
-      <div class="local-only">
+      <div>
         <h3>Usuarios supervisores</h3>
-        <p class="muted" style="margin-top:0">Si asignas un área, el panel abrirá filtrado en esa área (puede ver las demás).</p>
+        <p class="muted" style="margin-top:0">Un supervisor con área solo ve las evaluaciones de esa área. <span class="remote-only">Deja el PIN vacío para no cambiarlo.</span></p>
         <div id="supList" style="display:grid;gap:8px"></div>
         <div class="actions"><button class="btn-sec" type="button" onclick="addSupRow()">+ Agregar supervisor</button></div>
       </div>
@@ -456,7 +450,7 @@ const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 const REMOTE=!!(SUPABASE_URL&&SUPABASE_ANON_KEY&&window.supabase);
 const sb=REMOTE?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 const TB='cs_evaluaciones',TCFG='cs_config',BUCKET='cs-videos',RPC_BASE='cs_linea_base';
-let supName='',supArea='',adminData=[],rtChan=null,pollT=null,lastRecId=null,syncing=false,modalUrl=null;
+let adminData=[],rtChan=null,pollT=null,lastRecId=null,syncing=false,modalUrl=null;
 const $=s=>document.querySelector(s);
 const KEY='cs360_eval_v1',CFG_KEY='cs360_cfg_v1',OUTBOX='cs360_outbox_v1',LAST_AREA='cs360_last_area';
 
@@ -499,8 +493,9 @@ function cfg(){let c,r={};try{r=JSON.parse(localStorage.getItem(CFG_KEY)||'{}')|
   if(Array.isArray(r.sups)&&r.sups.length&&(r.supsV||1)<2){const ns=new Set(c.sups.map(x=>x.name)),as=new Set(c.sups.map(x=>x.area).filter(Boolean));c.sups=[...c.sups,...DEF_SUPS.filter(x=>x.area&&!ns.has(x.name)&&!as.has(x.area))];c.supsV=2}
   return c}
 function setCfg(c){try{localStorage.setItem(CFG_KEY,JSON.stringify(c));return true}catch{return false}}
-function curSup(){if(REMOTE)return supName;try{return sessionStorage.getItem('cs360_sup')||''}catch{return ''}}
-function curSupArea(){if(REMOTE)return supArea;const u=cfg().sups.find(x=>x.name===curSup());return u?u.area||'':''}
+function rSup(){try{return JSON.parse(sessionStorage.getItem('cs360_rsup')||'null')}catch{return null}}
+function curSup(){if(REMOTE){const u=rSup();return u?u.name:''}try{return sessionStorage.getItem('cs360_sup')||''}catch{return ''}}
+function curSupArea(){if(REMOTE){const u=rSup();return u&&u.area!=='todas'?u.area:''}const u=cfg().sups.find(x=>x.name===curSup());return u?u.area||'':''}
 function getRecords(){try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}}
 function saveRecords(r){try{localStorage.setItem(KEY,JSON.stringify(r));return true}catch(e){alert('No se pudo guardar: el almacenamiento del navegador está lleno. Exporta el CSV y borra registros antiguos.');return false}}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2800)}
@@ -546,16 +541,17 @@ function goStep(n){
   if(n>=2&&n<=5)marker(STEPS[n]);
   if(n===5)setTimeout(sigInit,50);
 }
-function showGate(){fillSupSel();$('#pinGate').classList.remove('hidden');$('#adminBody').classList.add('hidden');closeModal();setTimeout(()=>(REMOTE?$('#emIn'):$('#pinIn')).focus(),50)}
-function fillSupSel(){$('#supSel').innerHTML=cfg().sups.map(x=>`<option>${esc(x.name)}</option>`).join('')}
+function showGate(){fillSupSel();$('#pinGate').classList.remove('hidden');$('#adminBody').classList.add('hidden');closeModal();setTimeout(()=>$('#pinIn').focus(),50)}
+function supNames(){if(!REMOTE)return cfg().sups;try{return JSON.parse(localStorage.getItem('cs360_supnames')||'[]')}catch{return []}}
+function fillSupSel(){const keep=$('#supSel').value;const draw=()=>{$('#supSel').innerHTML=supNames().map(x=>`<option>${esc(x.name)}</option>`).join('');if(keep)$('#supSel').value=keep};draw();
+  if(REMOTE)sb.rpc('cs_sup_nombres').then(({data})=>{if(Array.isArray(data)){try{localStorage.setItem('cs360_supnames',JSON.stringify(data.map(x=>({name:x.nombre,area:x.area==='todas'?'':x.area}))))}catch{}draw()}}).catch(()=>{})}
 function showTab(t){
   if(REC.on)return;
   $('#driverPanel').classList.toggle('hidden',t!=='driver');$('#adminPanel').classList.toggle('hidden',t!=='admin');
   $('#tabDriver').classList.toggle('on',t==='driver');$('#tabAdmin').classList.toggle('on',t==='admin');
   if(t==='driver'){if(curSup())logout(true);renderAreas()}
   if(t==='admin'){
-    if(REMOTE){sb.auth.getSession().then(({data})=>{if(data&&data.session&&setSupFromUser(data.session.user))openAdmin();else showGate()}).catch(showGate)}
-    else if(curSup())openAdmin();else showGate();
+    if(curSup())openAdmin();else showGate();
   }
 }
 
@@ -1029,8 +1025,7 @@ async function doSaveDecision(form,id){
   if(r.status==='red'&&dec.decision.startsWith('Autoriza')&&!dec.note){toast('Explica en la observación por qué autorizas');return}
   const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;
   if(REMOTE){
-    const {data:u}=await sb.auth.getUser();
-    const {error}=await sb.from(TB).update({decision:dec,decidido_por:u&&u.user?u.user.id:null,decidido_en:dec.at}).eq('id',id);
+    const u=rSup();const {error}=u?await sb.rpc('cs_eval_decidir',{p_nombre:u.name,p_pin:u.pin,p_id:id,p_decision:dec}):{error:{message:'sesión cerrada'}};
     if(btn)btn.disabled=false;
     if(error){toast('No se pudo registrar: '+error.message);return}
     r.decision=dec;
@@ -1053,17 +1048,15 @@ function fixDuration(v){
 function seekTo(t){const v=$('#vp');if(!v)return;v.scrollIntoView({behavior:'smooth',block:'center'});v.currentTime=Math.max(0,t-.5);v.play().catch(()=>{})}
 
 /* ---------- supervisor ---------- */
-function checkPin(){const u=cfg().sups.find(x=>x.name===$('#supSel').value);if(u&&$('#pinIn').value===String(u.pin)){try{sessionStorage.setItem('cs360_sup',u.name)}catch{}$('#pinIn').value='';openAdmin()}else{toast('Usuario o PIN incorrecto');$('#pinIn').value=''}}
-async function remoteLogin(){
-  const email=$('#emIn').value.trim(),password=$('#pwIn').value;if(!email||!password){toast('Ingresa correo y contraseña');return}
-  $('#loginBtn').disabled=true;const {data,error}=await sb.auth.signInWithPassword({email,password});$('#loginBtn').disabled=false;
-  if(error){toast('Correo o contraseña incorrectos');return}
-  $('#pwIn').value='';if(!setSupFromUser(data.user)){toast('Este usuario no está habilitado como supervisor de Conducción Segura');sb.auth.signOut().catch(()=>{});return}openAdmin();
-}
-// El área del supervisor va en app_metadata.cs_area ('todas' = supervisor general); solo se asigna por SQL, el usuario no puede cambiarla
-function setSupFromUser(u){const am=(u&&u.app_metadata)||{};if(typeof am.cs_area!=='string')return false;supName=String(am.cs_nombre||(u&&u.email)||'SUPERVISOR').toUpperCase();supArea=am.cs_area==='todas'?'':am.cs_area;return true}
+async function checkPin(){
+  if(REMOTE){const name=$('#supSel').value,pin=$('#pinIn').value;if(!name||!pin){toast('Selecciona tu usuario e ingresa tu PIN');return}
+    $('#loginBtn').disabled=true;const {data,error}=await sb.rpc('cs_sup_entrar',{p_nombre:name,p_pin:pin});$('#loginBtn').disabled=false;$('#pinIn').value='';
+    if(error){toast(navigator.onLine?'No se pudo verificar: '+error.message:'Sin conexión: no se puede ingresar');return}
+    if(typeof data!=='string'||!data){toast('Usuario o PIN incorrecto (tras 8 intentos se bloquea 15 min)');return}
+    try{sessionStorage.setItem('cs360_rsup',JSON.stringify({name,pin,area:data}))}catch{}openAdmin();return}
+  const u=cfg().sups.find(x=>x.name===$('#supSel').value);if(u&&$('#pinIn').value===String(u.pin)){try{sessionStorage.setItem('cs360_sup',u.name)}catch{}$('#pinIn').value='';openAdmin()}else{toast('Usuario o PIN incorrecto');$('#pinIn').value=''}}
 function logout(silent){try{sessionStorage.removeItem('cs360_sup')}catch{}
-  if(REMOTE){supName='';supArea='';adminData=[];if(rtChan){sb.removeChannel(rtChan);rtChan=null}clearInterval(pollT);sb.auth.signOut().catch(()=>{})}closeModal();$('#adminBody').classList.add('hidden');if(!silent){fillSupSel();$('#pinGate').classList.remove('hidden');toast('Sesión cerrada')}}
+  if(REMOTE){try{sessionStorage.removeItem('cs360_rsup')}catch{}adminData=[];clearInterval(pollT)}closeModal();$('#adminBody').classList.add('hidden');if(!silent){fillSupSel();$('#pinGate').classList.remove('hidden');toast('Sesión cerrada')}}
 function areaOpts(sel,all){return (all?`<option value="">${all}</option>`:'')+areas().map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${esc(a.ic)} ${esc(a.name)}</option>`).join('')}
 function supRow(n,p,a){return `<div class="sup-row"><input class="sn" placeholder="Nombre del supervisor" maxlength="80" value="${esc(n)}"><input class="sp" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" value="${esc(p)}"><select class="sa">${areaOpts(a,'Todas las áreas')}</select><button type="button" class="btn-ghost" onclick="this.parentElement.remove()">✕</button></div>`}
 function addSupRow(){$('#supList').insertAdjacentHTML('beforeend',supRow('','',''))}
@@ -1084,20 +1077,32 @@ function readAreas(){
 function openAdmin(){
   $('#pinGate').classList.add('hidden');$('#adminBody').classList.remove('hidden');const C=cfg();
   $('#cLapseMs').value=C.lapseMs;$('#cLapseWarn').value=C.lapseWarn;$('#cMiss').value=C.attnMissWarn;$('#cFa').value=C.attnFalseWarn;$('#cBase').value=C.baselinePct;$('#cDark').value=C.darkWarn;$('#cGaze').checked=C.gazeOn!==false;$('#cDisN').value=C.distractN;$('#cDisS').value=C.distractSec;$('#cEyes').value=C.eyesRed;$('#cKbps').value=String(C.vidKbps);$('#cAudio').checked=!!C.audio;
-  $('#supList').innerHTML=C.sups.map(x=>supRow(x.name,x.pin,x.area||'')).join('');
+  $('#supList').innerHTML=(REMOTE?supNames().map(x=>supRow(x.name,'',x.area||'')):C.sups.map(x=>supRow(x.name,x.pin,x.area||''))).join('');
   $('#areaList').innerHTML=C.areas.map(areaRow).join('');
   const myA=curSupArea();$('#areaFilter').innerHTML=myA?(a=>`<option value="${esc(a.id)}" selected>${esc(a.ic)} ${esc(a.name)}</option>`)(areaById(myA)):areaOpts('','Todas las áreas');$('#areaFilter').disabled=!!myA;
   document.querySelectorAll('#adminBody .admin-only').forEach(e=>e.classList.toggle('hidden',!!myA));
   $('#supWho').textContent='👤 '+curSup()+(curSupArea()?' · '+areaById(curSupArea()).name:'');
-  if(REMOTE){loadAdminData();subscribeRT();clearInterval(pollT);pollT=setInterval(()=>{if(!$('#adminBody').classList.contains('hidden'))loadAdminData(true)},60000)}else renderAdmin()}
+  if(REMOTE){loadAdminData();clearInterval(pollT);pollT=setInterval(()=>{if(!$('#adminBody').classList.contains('hidden'))loadAdminData(true)},30000)}else renderAdmin()}
 async function saveCfg(){
   const n=(id,d)=>{const v=parseInt($('#'+id).value,10);return isNaN(v)?d:v};
   const ars=readAreas();if(!ars.length){toast('Debe existir al menos un área');return}
   const v={lapseMs:n('cLapseMs',500),lapseWarn:n('cLapseWarn',2),attnMissWarn:n('cMiss',2),attnFalseWarn:n('cFa',3),baselinePct:n('cBase',20),darkWarn:n('cDark',10),gazeOn:$('#cGaze').checked,distractN:n('cDisN',3),distractSec:n('cDisS',8),eyesRed:n('cEyes',2),vidKbps:n('cKbps',250),audio:$('#cAudio').checked,areas:ars,areasV:2};
   if(REMOTE){
-    const {error}=await sb.from(TCFG).upsert({id:1,valores:v,actualizado_en:new Date().toISOString()});
+    const u=rSup();if(!u){logout();return}
+    const sups=[...document.querySelectorAll('.sup-row')].map(r=>({name:r.querySelector('.sn').value.trim().toUpperCase(),pin:r.querySelector('.sp').value.trim(),area:r.querySelector('.sa').value})).filter(x=>x.name);
+    const known=new Set(supNames().map(x=>x.name));
+    if(sups.some(x=>!known.has(x.name)&&!x.pin)){toast('Los supervisores nuevos necesitan un PIN');return}
+    if(sups.some(x=>x.pin&&x.pin.length<4)){toast('Cada PIN debe tener al menos 4 dígitos');return}
+    if(new Set(sups.map(x=>x.name)).size!==sups.length){toast('Hay nombres de supervisor repetidos');return}
+    if(!sups.some(x=>!x.area)){toast('Debe existir al menos un supervisor de todas las áreas');return}
+    if(!sups.some(x=>x.name===u.name)){toast('No puedes eliminar tu propio usuario');return}
+    const {error}=await sb.rpc('cs_config_guardar',{p_nombre:u.name,p_pin:u.pin,p_valores:v});
     if(error){toast('No se pudo guardar: '+error.message);return}
-    setCfg({...cfg(),...v});openAdmin();toast('✔ Configuración y áreas guardadas para todos los celulares');return}
+    const {error:e2}=await sb.rpc('cs_sups_guardar',{p_nombre:u.name,p_pin:u.pin,p_sups:sups});
+    if(e2){toast('Configuración guardada, pero no los supervisores: '+e2.message);return}
+    const me=sups.find(x=>x.name===u.name);if(me){const nu={name:u.name,pin:me.pin||u.pin,area:me.area||'todas'};try{sessionStorage.setItem('cs360_rsup',JSON.stringify(nu))}catch{}}
+    try{localStorage.setItem('cs360_supnames',JSON.stringify(sups.map(x=>({name:x.name,area:x.area}))))}catch{}
+    setCfg({...cfg(),...v});openAdmin();toast('✔ Configuración, áreas y supervisores guardados para todos los celulares');return}
   const sups=[...document.querySelectorAll('.sup-row')].map(r=>({name:r.querySelector('.sn').value.trim().toUpperCase(),pin:r.querySelector('.sp').value.trim(),area:r.querySelector('.sa').value})).filter(x=>x.name&&x.pin);
   if(!sups.length){toast('Debe existir al menos un supervisor con PIN');return}
   if(new Set(sups.map(x=>x.name)).size!==sups.length){toast('Hay nombres de supervisor repetidos');return}
@@ -1128,7 +1133,7 @@ async function openDetail(id){
   const m={thumbs:[],snaps:[],signature:null,videoUrl:null};
   try{
     if(REMOTE){
-      const {data}=await sb.from(TB).select('miniaturas,capturas,firma,video_path').eq('id',id).maybeSingle();
+      const u=rSup();const {data}=u?await sb.rpc('cs_eval_detalle',{p_nombre:u.name,p_pin:u.pin,p_id:id}):{data:null};
       if(data){m.thumbs=data.miniaturas||[];m.snaps=data.capturas||[];m.signature=data.firma;
         if(data.video_path){r.videoPath=data.video_path;const {data:u}=await sb.storage.from(BUCKET).createSignedUrl(data.video_path,3600);m.videoUrl=u&&u.signedUrl}}
     }else{
@@ -1205,8 +1210,9 @@ async function loadAdminData(quiet){
   if(!REMOTE){renderAdmin();return}
   if(!quiet&&!adminData.length)$('#rows').innerHTML='<tr><td colspan="10" class="muted">Cargando…</td></tr>';
   const since=new Date(Date.now()-90*864e5).toISOString();
-  const {data,error}=await sb.from(TB).select('id,fecha,area,codigo,nombre,placa,ruta,estado,indice,registro,decision,mini,video_path').gte('fecha',since).order('fecha',{ascending:false}).limit(1000);
-  if(error){toast('No se pudo cargar: '+error.message);return}
+  const u=rSup();if(!u){logout();return}
+  const {data,error}=await sb.rpc('cs_eval_listar',{p_nombre:u.name,p_pin:u.pin,p_desde:since});
+  if(error){if(/acceso denegado/.test(error.message)){toast('Tu PIN cambió o fue bloqueado: vuelve a ingresar');logout(true);showGate()}else if(!quiet)toast('No se pudo cargar: '+error.message);return}
   adminData=data.map(rowToRec);
   renderAdmin();
 }

@@ -31,7 +31,7 @@ Durante la grabación:
 - **Con Supabase** (recomendado, varios celulares):
   1. Ejecuta `supabase-setup.sql` en el SQL Editor (puede ser el mismo proyecto de GAG 360; usa tablas `cs_…` y el bucket `cs-videos`).
   2. Pega `SUPABASE_URL` y `SUPABASE_ANON_KEY` al inicio del `<script>` de `index.html`.
-  3. Crea los supervisores en Authentication → Users (opcional: `nombre` y `area` en user_metadata, ver el SQL).
+  3. Los supervisores entran con su usuario y PIN (igual que sin Supabase); los PIN se guardan cifrados y se cambian desde el panel del supervisor general.
   4. Las evaluaciones se guardan primero en el celular y se suben (video incluido) cuando hay señal.
 
 ## Requisitos
