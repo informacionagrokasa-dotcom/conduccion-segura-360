@@ -4,6 +4,12 @@
 --  (Puede usarse el mismo proyecto de GAG 360: las tablas tienen prefijo cs_)
 -- =====================================================================
 
+-- 0) Quién es supervisor: app_metadata.cs_area = 'todas' (general) o el id de su área
+create or replace function public.cs_sup_area() returns text
+language sql stable as $$ select auth.jwt()->'app_metadata'->>'cs_area' $$;
+create or replace function public.cs_ve_area(a text) returns boolean
+language sql stable as $$ select public.cs_sup_area() = 'todas' or public.cs_sup_area() = a $$;
+
 -- 1) Evaluaciones -------------------------------------------------------
 create table if not exists public.cs_evaluaciones (
   id            uuid primary key,
@@ -38,13 +44,7 @@ drop policy if exists "cs conductores registran" on public.cs_evaluaciones;
 create policy "cs conductores registran" on public.cs_evaluaciones
   for insert to anon, authenticated with check (decision is null);
 
-drop policy if exists "cs supervisores leen" on public.cs_evaluaciones;
-create policy "cs supervisores leen" on public.cs_evaluaciones
-  for select to authenticated using (true);
 
-drop policy if exists "cs supervisores validan" on public.cs_evaluaciones;
-create policy "cs supervisores validan" on public.cs_evaluaciones
-  for update to authenticated using (true) with check (true);
 
 -- 2) Configuración compartida (umbrales + áreas/conductores/placas) ----
 create table if not exists public.cs_config (
@@ -58,13 +58,7 @@ drop policy if exists "cs config lectura" on public.cs_config;
 create policy "cs config lectura" on public.cs_config
   for select to anon, authenticated using (true);
 
-drop policy if exists "cs config insertar" on public.cs_config;
-create policy "cs config insertar" on public.cs_config
-  for insert to authenticated with check (true);
 
-drop policy if exists "cs config editar" on public.cs_config;
-create policy "cs config editar" on public.cs_config
-  for update to authenticated using (true) with check (true);
 
 -- 3) Línea base de reacción por conductor (sin exponer la tabla) -------
 create or replace function public.cs_linea_base(p_codigo text)
@@ -93,18 +87,32 @@ drop policy if exists "cs videos subir" on storage.objects;
 create policy "cs videos subir" on storage.objects
   for insert to anon, authenticated with check (bucket_id = 'cs-videos');
 
+
+
+-- Permisos de supervisores (solo ven su área; solo el general edita la configuración y borra videos)
+drop policy if exists "cs supervisores leen" on public.cs_evaluaciones;
+create policy "cs supervisores leen" on public.cs_evaluaciones
+  for select to authenticated using (public.cs_ve_area(area));
+drop policy if exists "cs supervisores validan" on public.cs_evaluaciones;
+create policy "cs supervisores validan" on public.cs_evaluaciones
+  for update to authenticated using (public.cs_ve_area(area)) with check (public.cs_ve_area(area));
+drop policy if exists "cs config insertar" on public.cs_config;
+create policy "cs config insertar" on public.cs_config
+  for insert to authenticated with check (public.cs_sup_area() = 'todas');
+drop policy if exists "cs config editar" on public.cs_config;
+create policy "cs config editar" on public.cs_config
+  for update to authenticated using (public.cs_sup_area() = 'todas') with check (public.cs_sup_area() = 'todas');
 drop policy if exists "cs videos ver" on storage.objects;
 create policy "cs videos ver" on storage.objects
-  for select to authenticated using (bucket_id = 'cs-videos');
-
+  for select to authenticated using (bucket_id = 'cs-videos' and public.cs_ve_area((storage.foldername(name))[1]));
 drop policy if exists "cs videos borrar" on storage.objects;
 create policy "cs videos borrar" on storage.objects
-  for delete to authenticated using (bucket_id = 'cs-videos');
+  for delete to authenticated using (bucket_id = 'cs-videos' and public.cs_sup_area() = 'todas');
 
--- 6) Supervisores ------------------------------------------------------
--- Créalos en Authentication → Users → Add user (correo + contraseña).
--- Para asignarles nombre y área por defecto, ejecuta por cada uno:
+-- 6) Supervisores
+-- Créalos en Authentication → Users → Add user (correo + contraseña, marca Auto Confirm User).
+-- Luego habilítalos con su nombre y área (seguridad, gag, gim, topico, otros o 'todas' para el general):
 --   update auth.users
---      set raw_user_meta_data = raw_user_meta_data || '{"nombre":"JUAN PEREZ","area":"seguridad"}'
+--      set raw_app_meta_data = raw_app_meta_data || '{"cs_nombre":"JUAN PEREZ","cs_area":"topico"}'
 --    where email = 'juan.perez@empresa.com';
--- Valores de área por defecto: seguridad, gag, gim, otros (o el id de las áreas que crees).
+-- Un usuario sin cs_area no puede ver nada de esta app aunque exista en el proyecto.

@@ -451,8 +451,8 @@ tbody tr:hover{background:#f7faff}
    1) Ejecuta supabase-setup.sql en tu proyecto (SQL Editor).
    2) Pega aquí la URL y la clave "anon/publishable" (Project Settings → API).
    Si se dejan vacías, la app funciona solo en este dispositivo (registros en el navegador y videos en IndexedDB). */
-const SUPABASE_URL='';
-const SUPABASE_ANON_KEY='';
+const SUPABASE_URL='https://ypmnpgbsfdraylffpacv.supabase.co';
+const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlwbW5wZ2JzZmRyYXlsZmZwYWN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI0MjEzMTAsImV4cCI6MjEwNzk5NzMxMH0.9g3b2E1_WrOHHF25EAJLdN3ePYP6SGSWQj-CB8p5t1E';
 const REMOTE=!!(SUPABASE_URL&&SUPABASE_ANON_KEY&&window.supabase);
 const sb=REMOTE?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 const TB='cs_evaluaciones',TCFG='cs_config',BUCKET='cs-videos',RPC_BASE='cs_linea_base';
@@ -554,7 +554,7 @@ function showTab(t){
   $('#tabDriver').classList.toggle('on',t==='driver');$('#tabAdmin').classList.toggle('on',t==='admin');
   if(t==='driver'){if(curSup())logout(true);renderAreas()}
   if(t==='admin'){
-    if(REMOTE){sb.auth.getSession().then(({data})=>{if(data&&data.session){setSupFromUser(data.session.user);openAdmin()}else showGate()}).catch(showGate)}
+    if(REMOTE){sb.auth.getSession().then(({data})=>{if(data&&data.session&&setSupFromUser(data.session.user))openAdmin();else showGate()}).catch(showGate)}
     else if(curSup())openAdmin();else showGate();
   }
 }
@@ -1058,9 +1058,10 @@ async function remoteLogin(){
   const email=$('#emIn').value.trim(),password=$('#pwIn').value;if(!email||!password){toast('Ingresa correo y contraseña');return}
   $('#loginBtn').disabled=true;const {data,error}=await sb.auth.signInWithPassword({email,password});$('#loginBtn').disabled=false;
   if(error){toast('Correo o contraseña incorrectos');return}
-  $('#pwIn').value='';setSupFromUser(data.user);openAdmin();
+  $('#pwIn').value='';if(!setSupFromUser(data.user)){toast('Este usuario no está habilitado como supervisor de Conducción Segura');sb.auth.signOut().catch(()=>{});return}openAdmin();
 }
-function setSupFromUser(u){const md=(u&&u.user_metadata)||{};supName=String(md.nombre||(u&&u.email)||'SUPERVISOR').toUpperCase();supArea=String(md.area||'')}
+// El área del supervisor va en app_metadata.cs_area ('todas' = supervisor general); solo se asigna por SQL, el usuario no puede cambiarla
+function setSupFromUser(u){const am=(u&&u.app_metadata)||{};if(typeof am.cs_area!=='string')return false;supName=String(am.cs_nombre||(u&&u.email)||'SUPERVISOR').toUpperCase();supArea=am.cs_area==='todas'?'':am.cs_area;return true}
 function logout(silent){try{sessionStorage.removeItem('cs360_sup')}catch{}
   if(REMOTE){supName='';supArea='';adminData=[];if(rtChan){sb.removeChannel(rtChan);rtChan=null}clearInterval(pollT);sb.auth.signOut().catch(()=>{})}closeModal();$('#adminBody').classList.add('hidden');if(!silent){fillSupSel();$('#pinGate').classList.remove('hidden');toast('Sesión cerrada')}}
 function areaOpts(sel,all){return (all?`<option value="">${all}</option>`:'')+areas().map(a=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${esc(a.ic)} ${esc(a.name)}</option>`).join('')}
