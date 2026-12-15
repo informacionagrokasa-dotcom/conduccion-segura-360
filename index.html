@@ -926,7 +926,7 @@ async function finish(){
   $('#finishBtn').disabled=true;$('#saving').classList.remove('hidden');
   marker('Fin');
   const vr=await camStop();
-  const C=cfg(),now=new Date(),id=crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);
+  const C=cfg(),now=new Date(),id=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
   const sigC=$('#sig'),sc=document.createElement('canvas');sc.width=360;sc.height=Math.round(360*sigC.height/sigC.width)||120;const sx=sc.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,sc.width,sc.height);sx.drawImage(sigC,0,0,sc.width,sc.height);
   const signature=sc.toDataURL('image/jpeg',.7);
   const video={mode:REC.mode,mime:(REC.mime||'').split(';')[0],size:vr.blob?vr.blob.size:0,durationS:vr.durationS,markers:REC.markers,camLost:REC.camLost,dark:REC.dark,snaps:REC.snaps.length,gaze:vr.gaze};
@@ -1218,7 +1218,13 @@ function subscribeRT(){
 }
 
 document.body.classList.toggle('remote',REMOTE);
-if(REMOTE){loadRemoteCfg();trySync();setInterval(trySync,30000);window.addEventListener('online',trySync);window.addEventListener('offline',updSync)}
+function backfillLocal(){
+  // Evaluaciones guardadas en el celular antes de conectar Supabase: se ponen en cola para subirlas (con su video)
+  const U=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,loc=getRecords(),ob=getOutbox(),have=new Set(ob.map(x=>x.id));
+  const mv=loc.filter(r=>U.test(r.id)&&!have.has(r.id));if(!mv.length)return;
+  if(setOutbox([...ob,...mv.map(({decision,...r})=>r)])){const ids=new Set(mv.map(r=>r.id));saveRecords(loc.filter(r=>!ids.has(r.id)))}
+}
+if(REMOTE){backfillLocal();loadRemoteCfg();trySync();setInterval(trySync,30000);window.addEventListener('online',trySync);window.addEventListener('offline',updSync)}
 renderAreas();goStep(0);
 </script>
 </body>
