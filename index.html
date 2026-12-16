@@ -1201,16 +1201,23 @@ async function trySync(){
   try{
     for(const r of ob){
       let m=null;try{m=await mediaGet(r.id)}catch{}
-      let path=null;
+      // 1) primero la evaluación (sin video): el supervisor la ve al instante
+      if(!r._ins){
+        setSyncMsg('⏫ Enviando evaluación…');
+        const {_ins,...rr}=r;const {error}=await sb.from(TB).insert(toRow(rr,m,null));
+        if(error&&error.code!=='23505'){console.warn('Sync',error);break}
+        setOutbox(getOutbox().map(x=>x.id===r.id?{...x,_ins:true}:x));
+      }
+      // 2) luego el video, y se enlaza a la evaluación
       if(m&&m.buf){
         const ct=(m.mime||'video/webm').split(';')[0];
-        path=`${r.area}/${r.date.slice(0,7)}/${r.id}.${ct.includes('mp4')?'mp4':'webm'}`;
-        setSyncMsg('⏫ Subiendo video ('+fmtMB(m.buf.byteLength)+')…');
+        const path=`${r.area}/${r.date.slice(0,7)}/${r.id}.${ct.includes('mp4')?'mp4':'webm'}`;
+        setSyncMsg('⏫ Evaluación enviada. Subiendo video ('+fmtMB(m.buf.byteLength)+')… no cierres la app');
         const {error:ue}=await sb.storage.from(BUCKET).upload(path,new Blob([m.buf],{type:ct}),{contentType:ct,upsert:false});
         if(ue&&!/exist|duplicate|409/i.test(String(ue.message||'')+String(ue.statusCode||''))){console.warn('Upload',ue);break}
+        const {error:le}=await sb.rpc('cs_eval_video',{p_id:r.id,p_path:path});
+        if(le){console.warn('Link',le);break}
       }
-      const {error}=await sb.from(TB).insert(toRow(r,m,path));
-      if(error&&error.code!=='23505'){console.warn('Sync',error);break}
       setOutbox(getOutbox().filter(x=>x.id!==r.id));try{await mediaDel(r.id)}catch{}
     }
   }catch(e){console.warn('Sync',e)}
@@ -1221,7 +1228,7 @@ function updSync(){
   if(!REMOTE)return;
   const ob=getOutbox(),n=ob.length;
   const el=$('#syncState');
-  if(el&&lastRecId){const pend=ob.some(x=>x.id===lastRecId);el.className='sync '+(pend?'wait':'ok');el.textContent=pend?(navigator.onLine?'⏳ Enviando al supervisor…':'📴 Sin señal: se enviará automáticamente al recuperar la conexión'):'☁️ Evaluación y video enviados al supervisor'}
+  if(el&&lastRecId){const pend=ob.some(x=>x.id===lastRecId);el.className='sync '+(pend?'wait':'ok');el.textContent=pend?(navigator.onLine?'⏳ Enviando al supervisor… no cierres la app hasta que diga «enviados»':'📴 Sin señal: se enviará automáticamente al recuperar la conexión'):'☁️ Evaluación y video enviados al supervisor'}
   const oi=$('#outboxInfo');if(oi){oi.classList.toggle('hidden',!n);oi.textContent=`📤 ${n} evaluación(es) con video pendiente(s) de envío. Se enviarán al haber señal.`}
 }
 async function loadRemoteCfg(){

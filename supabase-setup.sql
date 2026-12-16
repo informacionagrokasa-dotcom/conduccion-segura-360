@@ -135,3 +135,7 @@ grant execute on function public.cs_sup_entrar(text, text), public.cs_sup_nombre
 drop policy if exists "cs videos ver con permiso" on storage.objects;
 create policy "cs videos ver con permiso" on storage.objects for select to anon, authenticated using (bucket_id = 'cs-videos' and public.cs_video_ok(name));
 insert into public.cs_supervisores(nombre, pin_hash, area) values ('SUPERVISOR', extensions.crypt('1234', extensions.gen_salt('bf')), 'todas'), ('SUPERVISOR SEGURIDAD', extensions.crypt('2101', extensions.gen_salt('bf')), 'seguridad'), ('SUPERVISOR GAG', extensions.crypt('2202', extensions.gen_salt('bf')), 'gag'), ('SUPERVISOR GIM', extensions.crypt('2303', extensions.gen_salt('bf')), 'gim'), ('SUPERVISOR TÓPICO', extensions.crypt('2404', extensions.gen_salt('bf')), 'topico'), ('SUPERVISOR OTROS', extensions.crypt('2505', extensions.gen_salt('bf')), 'otros') on conflict (nombre) do nothing;
+
+-- 7) Envío en dos pasos: el celular registra la evaluación (sin video) y, al terminar de subir el video, lo enlaza
+create or replace function public.cs_eval_video(p_id uuid, p_path text) returns boolean language plpgsql security definer set search_path = public as $$ begin update cs_evaluaciones e set video_path = p_path where e.id = p_id and e.video_path is null and p_path like e.area || '/%' and exists (select 1 from storage.objects o where o.bucket_id = 'cs-videos' and o.name = p_path); return found; end $$;
+grant execute on function public.cs_eval_video(uuid, text) to anon, authenticated;
