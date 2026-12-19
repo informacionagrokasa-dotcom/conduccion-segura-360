@@ -566,6 +566,10 @@ function renderAreas(){
 }
 
 /* ---------- navegación ---------- */
+// Áreas con calificación más flexible en las pruebas de semáforo y PARE (las preguntas se califican igual)
+const FLEX_AREAS={topico:{lapseMs:700,lapseWarn:3,colorErrWarn:3,earlyWarn:5,attnMissWarn:3,attnFalseWarn:5,baselinePct:35,flex:true}};
+function areaCfg(id){const C=cfg(),f=FLEX_AREAS[id];return f?{...C,...f}:C}
+function tcfg(){return areaCfg(session&&session.area)}
 let step=0,session={},answers={},testing=false,interruptions=0,curDrivers={},curPlates=[];
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&(testing||REC.on))interruptions++;
@@ -858,7 +862,7 @@ function pvtNext(){
 }
 function pvtRecord(ms){
   pvt.trials.push(ms);pvt.k++;pvt.state='pause';setLight('');
-  const C=cfg();
+  const C=tcfg();
   $('#padMsg').textContent=ms==null?'⏱️ Sin respuesta':ms+' ms '+(ms<350?'⚡':ms<C.lapseMs?'👍':'🐢');
   pvtProg();
   $('#pvtBars').innerHTML=barsHTML(pvt.trials,C.lapseMs);
@@ -874,8 +878,8 @@ $('#pad').addEventListener('pointerdown',pvtTap);
 function pvtStats(trials,early,lapseMs,colorErr=0,nogo=0){const v=trials.filter(x=>x!=null);return{trials,early,colorErr,nogo,valid:v.length,median:median(v),mean:v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null,slowest:v.length?Math.max(...v):null,lapses:trials.filter(x=>x==null||x>=lapseMs).length,noresp:trials.filter(x=>x==null).length}}
 function pvtEnd(){
   testing=false;setLight('');pvtShowTarget(null);$('#padMsg').textContent='✔ Prueba completada';
-  const C=cfg();session.pvt=pvtStats(pvt.trials,pvt.early,C.lapseMs,pvt.colorErr,pvt.seq.filter(x=>x.c!==x.t).length);const s=session.pvt;
-  $('#pvtSummary').innerHTML=metric('Reacción típica',s.median?s.median+' ms':'—')+metric('Respuestas lentas',s.lapses,s.lapses>=C.lapseWarn?'warn':'')+metric('Tocó el color equivocado',`${s.colorErr} de ${s.nogo}`,s.colorErr>=(C.colorErrWarn||2)?'warn':'')+metric('Anticipaciones',s.early,s.early>=3?'warn':'');
+  const C=tcfg();session.pvt=pvtStats(pvt.trials,pvt.early,C.lapseMs,pvt.colorErr,pvt.seq.filter(x=>x.c!==x.t).length);const s=session.pvt;
+  $('#pvtSummary').innerHTML=metric('Reacción típica',s.median?s.median+' ms':'—')+metric('Respuestas lentas',s.lapses,s.lapses>=C.lapseWarn?'warn':'')+metric('Tocó el color equivocado',`${s.colorErr} de ${s.nogo}`,s.colorErr>=(C.colorErrWarn||2)?'warn':'')+metric('Anticipaciones',s.early,s.early>=(C.earlyWarn||3)?'warn':'');
   $('#pvtDone').classList.remove('hidden');
 }
 function barsHTML(trials,lapseMs){return trials.map(ms=>{const v=ms==null?1000:Math.min(ms,1000);const c=ms==null||ms>=lapseMs?'bad':ms>=350?'warn':'ok';return `<i class="bar ${c}" style="height:${Math.max(6,v/10)}%" title="${ms==null?'Sin respuesta':ms+' ms'}"></i>`}).join('')}
@@ -910,7 +914,7 @@ function attTap(i){
   if(at.kind==='T'){at.hits++;at.rts.push(Math.round(performance.now()-at.t0));el.classList.add('hit');vib(15)}else{at.fa++;el.classList.add('fa');vib([50,30,50])}
 }
 function attEnd(){
-  testing=false;$('#attInfo').textContent='✔ Prueba completada';const C=cfg();
+  testing=false;$('#attInfo').textContent='✔ Prueba completada';const C=tcfg();
   session.attn={hits:at.hits,miss:at.miss,fa:at.fa,targets:AT_T,total:AT_N,rt:median(at.rts)};const a=session.attn;
   $('#attSummary').innerHTML=metric('Aciertos',`${a.hits} / ${a.targets}`)+metric('Omisiones',a.miss,a.miss>=C.attnMissWarn?'warn':'')+metric('Falsas alarmas',a.fa,a.fa>=C.attnFalseWarn?'warn':'');
   $('#attDone').classList.remove('hidden');
@@ -948,7 +952,7 @@ function evaluate(a,pv,att,base,C,hour,interr,vid){
   if(a.rest==='bad')yel.push('Descanso de mala calidad');else if(a.rest==='regular')yel.push('Descanso interrumpido');
   if(hour<6)yel.push('Horario de madrugada (mayor riesgo de somnolencia)');
   if(pv.lapses>=C.lapseWarn)yel.push(`${pv.lapses} respuestas lentas o sin respuesta en reacción (≥ ${C.lapseMs} ms)`);
-  if(pv.early>=3)yel.push(`${pv.early} anticipaciones en la prueba de reacción`);
+  if(pv.early>=(C.earlyWarn||3))yel.push(`${pv.early} anticipaciones en la prueba de reacción`);
   if((pv.colorErr||0)>=(C.colorErrWarn||2))yel.push(`Tocó ${pv.colorErr} ${pv.colorErr===1?'vez':'veces'} un color que no correspondía en la prueba de reacción (impulsividad / falta de atención)`);
   if(att.miss>=C.attnMissWarn)yel.push(`${att.miss} señales de PARE no detectadas`);
   if(att.fa>=C.attnFalseWarn)yel.push(`${att.fa} falsas alarmas en atención`);
@@ -967,7 +971,7 @@ function evaluate(a,pv,att,base,C,hour,interr,vid){
       if(g.multi>=3)yel.push('Se detectó otra persona frente a la cámara');
     }
   }
-  const score=Math.max(0,Math.min(100,100-red.length*22-yel.length*7-pv.lapses*3-att.miss*3-att.fa*2));
+  const score=Math.max(0,Math.min(100,100-red.length*22-yel.length*7-(C.flex?1:3)*(pv.lapses+att.miss)-(C.flex?1:2)*att.fa));
   return{status:red.length?'red':yel.length?'yellow':'green',red,yel,score};
 }
 async function finish(){
@@ -976,7 +980,7 @@ async function finish(){
   $('#finishBtn').disabled=true;$('#saving').classList.remove('hidden');
   marker('Fin');
   const vr=await camStop();
-  const C=cfg(),now=new Date(),id=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+  const C=tcfg(),now=new Date(),id=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
   const sigC=$('#sig'),sc=document.createElement('canvas');sc.width=360;sc.height=Math.round(360*sigC.height/sigC.width)||120;const sx=sc.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,sc.width,sc.height);sx.drawImage(sigC,0,0,sc.width,sc.height);
   const signature=sc.toDataURL('image/jpeg',.7);
   const video={mode:REC.mode,mime:(REC.mime||'').split(';')[0],size:vr.blob?vr.blob.size:0,durationS:vr.durationS,markers:REC.markers,camLost:REC.camLost,dark:REC.dark,snaps:REC.snaps.length,gaze:vr.gaze};
@@ -987,7 +991,7 @@ async function finish(){
   const ev=evaluate(answers,session.pvt,session.attn,base,C,now.getHours(),interruptions,video);
   const {remoteBase,...ses}=session;
   const rec={id,date:now.toISOString(),...ses,shift:(now.getHours()>=6&&now.getHours()<18)?'Día':'Noche',durationS:Math.round((now-new Date(session.startedAt))/1000),
-    answers:{...answers},status:ev.status,score:ev.score,red:ev.red,yel:ev.yel,baseline:base,interruptions,video,mini:REC.mini,cfg:{lapseMs:C.lapseMs},decision:null};
+    answers:{...answers},status:ev.status,score:ev.score,red:ev.red,yel:ev.yel,baseline:base,interruptions,video,mini:REC.mini,cfg:{lapseMs:C.lapseMs,flex:!!C.flex},decision:null};
   if(REMOTE){
     const ob=getOutbox();ob.push(rec);if(!setOutbox(ob))alert('No se pudo poner en cola la evaluación: almacenamiento lleno.');
     const all=getRecords();all.unshift({...rec,mini:null});try{localStorage.setItem(KEY,JSON.stringify(all.slice(0,50)))}catch{}
@@ -1030,7 +1034,7 @@ function mediaHTML(r,admin,m){
   return h;
 }
 function reportHTML(r,admin,m){
-  const S=STATUS[r.status],pv=r.pvt,a=r.attn,C=cfg(),lms=(r.cfg&&r.cfg.lapseMs)||C.lapseMs;
+  const S=STATUS[r.status],pv=r.pvt,a=r.attn,C=areaCfg(r.area),lms=(r.cfg&&r.cfg.lapseMs)||C.lapseMs;
   const kss=+r.answers.kss||0;
   return `<div class="hero ${r.status}"><div class="hero-ic">${S.ic}</div><div><div class="hero-t">${S.t}</div><div class="hero-s">${S.s}</div></div><div class="ring" style="--p:${r.score}"><span>${r.score}<small>índice alerta</small></span></div></div>
   <div class="who">${areaTag(r.area)}<span><b>${esc(r.name)}</b></span><span>Cód. <b>${esc(r.code)}</b></span><span>Placa <b>${esc(r.plate)}</b></span><span>${esc(r.route)}</span><span>${esc(fmtDate(r.date))} · Turno ${esc(r.shift||'')}</span></div>
@@ -1040,7 +1044,7 @@ function reportHTML(r,admin,m){
     ${metric('Reacción típica',pv&&pv.median?pv.median+' ms':'—')}
     ${metric('Respuestas lentas',pv?pv.lapses:'—',pv&&pv.lapses>=C.lapseWarn?'warn':'')}
     ${pv&&pv.nogo?metric('Tocó el color equivocado',`${pv.colorErr||0} de ${pv.nogo}`,(pv.colorErr||0)>=(C.colorErrWarn||2)?'warn':''):''}
-    ${metric('Anticipaciones',pv?pv.early:'—',pv&&pv.early>=3?'warn':'')}
+    ${metric('Anticipaciones',pv?pv.early:'—',pv&&pv.early>=(C.earlyWarn||3)?'warn':'')}
     ${metric('PARE detectados',a?`${a.hits} / ${a.targets}`:'—',a&&a.miss>=C.attnMissWarn?'warn':'')}
     ${metric('Falsas alarmas',a?a.fa:'—',a&&a.fa>=C.attnFalseWarn?'warn':'')}
     ${metric('Promedio habitual',r.baseline?r.baseline.median+' ms':'Sin historial')}
@@ -1136,7 +1140,7 @@ function openAdmin(){
   $('#areaList').innerHTML=C.areas.map(areaRow).join('');
   const myA=curSupArea();$('#areaFilter').innerHTML=myA?(a=>`<option value="${esc(a.id)}" selected>${esc(a.ic)} ${esc(a.name)}</option>`)(areaById(myA)):areaOpts('','Todas las áreas');$('#areaFilter').disabled=!!myA;
   document.querySelectorAll('#adminBody .admin-only').forEach(e=>e.classList.toggle('hidden',!!myA));
-  if(!$('#dateFrom').value&&!$('#dateTo').value){repDriver='';setRange('7')}
+  if(!$('#dateFrom').value&&!$('#dateTo').value){repDriver='';setRange('hoy')}
   $('#supWho').textContent='👤 '+curSup()+(curSupArea()?' · '+areaById(curSupArea()).name:'');
   if(REMOTE){loadAdminData();clearInterval(pollT);pollT=setInterval(()=>{if(!$('#adminBody').classList.contains('hidden'))loadAdminData(true)},30000)}else renderAdmin()}
 async function saveCfg(){
