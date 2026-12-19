@@ -426,9 +426,9 @@ tbody tr:hover{background:#f7faff}
         <button type="button" data-r="90" onclick="setRange('90')">Todo (90 días)</button>
       </div>
       <p class="rangeinfo" id="rangeInfo"></p>
-      <section class="rep" id="report"></section>
       <div class="actions"><button onclick="exportCSV()">⬇️ Exportar CSV</button><button class="btn-sec remote-only" onclick="loadAdminData()">🔄 Actualizar</button><button class="btn-sec local-only" onclick="loadDemo()">Cargar ejemplo</button><button class="btn-danger local-only" onclick="clearRecords()">Borrar registros y videos</button></div>
       <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Estado</th><th>Somnolencia</th><th>Reacción</th><th>Atención</th><th>Video</th><th>Decisión</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <section class="rep" id="report"></section>
     </section>
 
     <section class="card admin-only">
@@ -1189,7 +1189,7 @@ function adminFiltered(){
   const st=$('#statusFilter').value;
   return adminScoped().filter(x=>(!st||x.status===st)&&(!repDriver||drvKey(x)===repDriver));
 }
-function pickDriver(k){repDriver=repDriver===k?'':k;renderAdmin()}
+function pickDriver(k){repDriver=repDriver===k?'':k;renderAdmin();if(repDriver)$('#rangeInfo').scrollIntoView({behavior:'smooth',block:'start'})}
 function whyKey(t){return String(t).replace(/\s*\([^)]*\)/g,'').replace(/\d+([.,]\d+)?/g,'#').replace(/\s+/g,' ').trim()}
 function renderReport(){
   const box=$('#report');if(!box)return;
