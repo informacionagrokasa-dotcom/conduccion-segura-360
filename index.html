@@ -232,6 +232,27 @@ input[type=color]{padding:4px;height:50px}
 .area-stats button{background:#fff;color:var(--ink);border:1.5px solid var(--line);padding:8px 12px;font-size:13px;border-radius:12px;display:flex;gap:6px;align-items:center}
 .area-stats button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,#fff)}
 .area-stats b{font-size:16px}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.quick button{background:#fff;color:var(--ink);border:1.5px solid var(--line);padding:7px 12px;font-size:13px;border-radius:20px}
+.quick button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.rangeinfo{font-size:13px;color:var(--mut);margin:6px 0 0}
+.rep{margin:18px 0 6px;border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;background:#fbfcfe}
+.rep h2{margin:0 0 4px;font-size:18px}
+.rep-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:8px 0 12px}
+.rep-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.rep-row{display:grid;grid-template-columns:minmax(150px,230px) 1fr 110px;gap:12px;align-items:center;padding:7px 6px;border-radius:10px;cursor:pointer}
+.rep-row:hover{background:var(--acc-soft)}
+.rep-row.on{background:var(--acc-soft);outline:2px solid var(--acc)}
+.rep-name b{display:block;font-size:14px;line-height:1.2}
+.rep-name small{color:var(--mut);font-size:12px}
+.rep-bar{display:flex;height:22px;gap:2px}
+.rep-bar span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;min-width:20px}
+.rep-bar span:first-child{border-radius:6px 0 0 6px}.rep-bar span:last-child{border-radius:0 6px 6px 0}.rep-bar span:only-child{border-radius:6px}
+.rep-bar .r{background:var(--bad)}.rep-bar .y{background:var(--warn)}.rep-bar .g{background:var(--ok)}
+.rep-tot{font-size:12px;color:var(--mut);text-align:right}
+.rep-tot b{display:block;font-size:15px;color:var(--ink)}
+.rep-why{grid-column:1/-1;font-size:12px;color:var(--mut);margin-top:-4px;padding-left:2px}
+.rep-more{margin-top:8px}
 .tablewrap{overflow-x:auto;margin-top:14px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:10px;border-bottom:1px solid #e7ecf3;text-align:left;white-space:nowrap;vertical-align:middle}
@@ -257,6 +278,7 @@ tbody tr:hover{background:#f7faff}
   .lamp{width:60px;height:60px}
   .qt{font-size:19px}
   .sup-row{grid-template-columns:1fr 90px}
+  .rep-row{grid-template-columns:1fr 64px}.rep-bar{grid-column:1/-1;grid-row:2}
 }
 @media print{
   header,.stepper,.no-print,.actions,.sup form,.player,.cancel-eval{display:none!important}
@@ -393,8 +415,18 @@ tbody tr:hover{background:#f7faff}
         <div><label>Buscar</label><input id="filter" oninput="renderAdmin()" placeholder="Conductor, código o placa"></div>
         <div><label>Área</label><select id="areaFilter" onchange="renderAdmin()"></select></div>
         <div><label>Estado</label><select id="statusFilter" onchange="renderAdmin()"><option value="">Todos</option><option value="red">No autorizar</option><option value="yellow">Revisar</option><option value="green">Sin alertas</option></select></div>
-        <div><label>Fecha</label><input id="dateFilter" type="date" onchange="renderAdmin()"></div>
+        <div><label>Desde</label><input id="dateFrom" type="date" onchange="setRange('')"></div>
+        <div><label>Hasta</label><input id="dateTo" type="date" onchange="setRange('')"></div>
       </div>
+      <div class="quick" id="quickRange">
+        <button type="button" data-r="hoy" onclick="setRange('hoy')">Hoy</button>
+        <button type="button" data-r="7" onclick="setRange('7')">Últimos 7 días</button>
+        <button type="button" data-r="30" onclick="setRange('30')">Últimos 30 días</button>
+        <button type="button" data-r="mes" onclick="setRange('mes')">Este mes</button>
+        <button type="button" data-r="90" onclick="setRange('90')">Todo (90 días)</button>
+      </div>
+      <p class="rangeinfo" id="rangeInfo"></p>
+      <section class="rep" id="report"></section>
       <div class="actions"><button onclick="exportCSV()">⬇️ Exportar CSV</button><button class="btn-sec remote-only" onclick="loadAdminData()">🔄 Actualizar</button><button class="btn-sec local-only" onclick="loadDemo()">Cargar ejemplo</button><button class="btn-danger local-only" onclick="clearRecords()">Borrar registros y videos</button></div>
       <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Estado</th><th>Somnolencia</th><th>Reacción</th><th>Atención</th><th>Video</th><th>Decisión</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
@@ -1104,6 +1136,7 @@ function openAdmin(){
   $('#areaList').innerHTML=C.areas.map(areaRow).join('');
   const myA=curSupArea();$('#areaFilter').innerHTML=myA?(a=>`<option value="${esc(a.id)}" selected>${esc(a.ic)} ${esc(a.name)}</option>`)(areaById(myA)):areaOpts('','Todas las áreas');$('#areaFilter').disabled=!!myA;
   document.querySelectorAll('#adminBody .admin-only').forEach(e=>e.classList.toggle('hidden',!!myA));
+  if(!$('#dateFrom').value&&!$('#dateTo').value){repDriver='';setRange('7')}
   $('#supWho').textContent='👤 '+curSup()+(curSupArea()?' · '+areaById(curSupArea()).name:'');
   if(REMOTE){loadAdminData();clearInterval(pollT);pollT=setInterval(()=>{if(!$('#adminBody').classList.contains('hidden'))loadAdminData(true)},30000)}else renderAdmin()}
 async function saveCfg(){
@@ -1132,9 +1165,51 @@ async function saveCfg(){
   if(sups.some(x=>x.pin.length<4)){toast('Cada PIN debe tener al menos 4 dígitos');return}
   if(setCfg({...v,sups,supsV:2})){openAdmin();toast('✔ Configuración y áreas guardadas')}else toast('No se pudo guardar');
 }
+const dayKey=d=>new Date(d).toLocaleDateString('en-CA');
+let repDriver='',repAll=false;
+function setRange(k){
+  const t=new Date(),iso=d=>d.toLocaleDateString('en-CA'),back=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+  if(k==='hoy'){$('#dateFrom').value=iso(t);$('#dateTo').value=iso(t)}
+  else if(k==='7'||k==='30'||k==='90'){$('#dateFrom').value=back(+k-1);$('#dateTo').value=iso(t)}
+  else if(k==='mes'){$('#dateFrom').value=iso(new Date(t.getFullYear(),t.getMonth(),1));$('#dateTo').value=iso(t)}
+  document.querySelectorAll('#quickRange button').forEach(b=>b.classList.toggle('on',b.dataset.r===k));
+  repAll=false;renderAdmin();
+}
+// Área + fechas + búsqueda (sin el filtro de estado): base del reporte
+function adminScoped(){
+  const data=adminRecords(),f=$('#filter').value.toLowerCase(),ar=$('#areaFilter').value,d1=$('#dateFrom').value,d2=$('#dateTo').value;
+  return data.filter(x=>{const k=dayKey(x.date);return (x.name+' '+x.code+' '+x.plate).toLowerCase().includes(f)&&(!ar||x.area===ar)&&(!d1||k>=d1)&&(!d2||k<=d2)});
+}
+const drvKey=x=>(x.code||'')+'|'+(x.name||'').trim().toUpperCase();
 function adminFiltered(){
-  const data=adminRecords(),f=$('#filter').value.toLowerCase(),ar=$('#areaFilter').value,st=$('#statusFilter').value,dt=$('#dateFilter').value;
-  return data.filter(x=>(x.name+' '+x.code+' '+x.plate).toLowerCase().includes(f)&&(!ar||x.area===ar)&&(!st||x.status===st)&&(!dt||new Date(x.date).toLocaleDateString('en-CA')===dt));
+  const st=$('#statusFilter').value;
+  return adminScoped().filter(x=>(!st||x.status===st)&&(!repDriver||drvKey(x)===repDriver));
+}
+function pickDriver(k){repDriver=repDriver===k?'':k;renderAdmin()}
+function whyKey(t){return String(t).replace(/\s*\([^)]*\)/g,'').replace(/\d+([.,]\d+)?/g,'#').replace(/\s+/g,' ').trim()}
+function renderReport(){
+  const box=$('#report');if(!box)return;
+  const base=adminScoped(),g=new Map();
+  base.forEach(x=>{const k=drvKey(x);let o=g.get(k);if(!o){o={k,name:x.name,code:x.code,area:x.area,r:0,y:0,gr:0,last:null,why:new Map()};g.set(k,o)}
+    if(x.status==='red')o.r++;else if(x.status==='yellow')o.y++;else o.gr++;
+    if(x.status!=='green'&&(!o.last||x.date>o.last))o.last=x.date;
+    [...(x.red||[]),...(x.yel||[])].forEach(t=>{const w=whyKey(t),q=o.why.get(w)||{n:0,t};q.n++;o.why.set(w,q)})});
+  const list=[...g.values()].filter(o=>o.r+o.y>0).sort((a,b)=>(b.r-a.r)||((b.r+b.y)-(a.r+a.y))||(a.gr-b.gr));
+  if(repDriver&&!g.has(repDriver))repDriver='';
+  const head=`<h2>📊 Incidencias por conductor</h2><p class="muted" style="margin:0">Cuántas veces cada conductor salió <b>No autorizar</b> o <b>Revisar</b> en las fechas elegidas. Toca un conductor para ver solo sus evaluaciones.</p>`;
+  if(!base.length){box.innerHTML=head+'<p class="muted">No hay evaluaciones en estas fechas.</p>';return}
+  if(!list.length){box.innerHTML=head+`<p class="muted">✅ Ningún conductor con incidencias en estas fechas (${base.length} evaluaciones, todas sin alertas).</p>`;return}
+  const max=Math.max(...list.map(o=>o.r+o.y+o.gr)),TOP=8,show=repAll?list:list.slice(0,TOP);
+  const seg=(n,c,l)=>n?`<span class="${c}" style="flex:${n}" title="${n} ${l}">${n}</span>`:'';
+  box.innerHTML=head+`<div class="rep-legend"><span><i style="background:var(--bad)"></i>No autorizar</span><span><i style="background:var(--warn)"></i>Revisar</span><span><i style="background:var(--ok)"></i>Sin alertas</span><span>· ${list.length} conductor(es) con incidencias de ${g.size} evaluados</span></div>`+
+    show.map(o=>{const tot=o.r+o.y+o.gr,top=[...o.why.entries()].sort((a,b)=>b[1].n-a[1].n).slice(0,2);
+      return `<div class="rep-row${repDriver===o.k?' on':''}" onclick="pickDriver(this.dataset.k)" data-k="${esc(o.k)}">
+        <div class="rep-name"><b>${esc(o.name)}</b><small>${esc(o.code)} · ${esc(areaById(o.area).name)}</small></div>
+        <div class="rep-bar" style="width:${Math.max(18,tot/max*100)}%">${seg(o.r,'r','No autorizar')}${seg(o.y,'y','Revisar')}${seg(o.gr,'g','Sin alertas')}</div>
+        <div class="rep-tot"><b>${o.r+o.y} de ${tot}</b>con incidencia</div>
+        ${top.length?`<div class="rep-why">Motivos más frecuentes: ${top.map(([w,q])=>esc(q.t)+(q.n>1?` (${q.n} veces)`:'')).join(' · ')}${o.last?` · Última: ${esc(fmtDate(o.last))}`:''}</div>`:''}
+      </div>`}).join('')+
+    (list.length>TOP?`<div class="rep-more"><button type="button" class="btn-ghost" onclick="repAll=!repAll;renderReport()">${repAll?'Ver solo los '+TOP+' primeros':'Ver los '+list.length+' conductores'}</button></div>`:'');
 }
 function setAreaFilter(id){if(curSupArea())return;$('#areaFilter').value=$('#areaFilter').value===id?'':id;renderAdmin()}
 function renderAdmin(){
@@ -1145,7 +1220,10 @@ function renderAdmin(){
     .map(([t,v,c])=>`<div class="stat" style="--c:${c}"><small>${t}</small><b>${v}</b></div>`).join('');
   $('#areaStats').innerHTML=areas().filter(a=>!curSupArea()||a.id===curSupArea()).map(a=>{const t=all.filter(x=>x.area===a.id&&isToday(x)),r=t.filter(x=>x.status==='red').length,p=all.filter(x=>x.area===a.id&&!x.decision).length;
     return `<button type="button" class="${ar===a.id?'on':''}" style="--c:${esc(a.color)}" onclick="setAreaFilter('${esc(a.id)}')">${esc(a.ic)} ${esc(a.name)} <b>${t.length}</b><span class="muted">hoy</span>${r?`<span class="badge red">${r} ⛔</span>`:''}${p?`<span class="badge yellow">${p} ⏳</span>`:''}</button>`}).join('');
-  const sel=adminFiltered();
+  renderReport();
+  const sel=adminFiltered(),d1=$('#dateFrom').value,d2=$('#dateTo').value,fd=k=>k?k.split('-').reverse().join('/'):'';
+  const dn=repDriver?(adminScoped().find(x=>drvKey(x)===repDriver)||{}).name:'';
+  $('#rangeInfo').innerHTML=`Mostrando <b>${sel.length}</b> evaluación(es) ${d1||d2?(d1===d2?'del '+fd(d1):'del '+(fd(d1)||'inicio')+' al '+(fd(d2)||'hoy')):'de los últimos 90 días'}${dn?` · solo <b>${esc(dn)}</b> <button type="button" class="btn-ghost" style="padding:2px 8px" onclick="pickDriver('')">✕ quitar</button>`:''}`;
   $('#rows').innerHTML=sel.map(x=>{const v=x.video;
     const vid=!v?'—':v.mode==='snaps'?'🖼️ Capturas':v.lost?'⚠️ No guardado':(REMOTE&&v.size&&!x.videoPath)?'⏳ Subiendo':`📹 ${fmtT(v.durationS)}${(v.camLost||v.dark>=(cfg().darkWarn||10))?' ⚠️':''}`+((g=>g&&(g.dis||g.eyes)?` · 👀 ${g.dis}${g.eyes?' · 😴 '+g.eyes:''}`:'')(gazeSummary(v&&v.gaze)));
     return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${x.answers.kss?esc(x.answers.kss)+' / 5':'—'}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
