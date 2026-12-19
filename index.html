@@ -420,10 +420,9 @@ tbody tr:hover{background:#f7faff}
       </div>
       <div class="quick" id="quickRange">
         <button type="button" data-r="hoy" onclick="setRange('hoy')">Hoy</button>
+        <button type="button" data-r="ayer" onclick="setRange('ayer')">Ayer</button>
         <button type="button" data-r="7" onclick="setRange('7')">Últimos 7 días</button>
-        <button type="button" data-r="30" onclick="setRange('30')">Últimos 30 días</button>
         <button type="button" data-r="mes" onclick="setRange('mes')">Este mes</button>
-        <button type="button" data-r="90" onclick="setRange('90')">Todo (90 días)</button>
       </div>
       <p class="rangeinfo" id="rangeInfo"></p>
       <div class="actions"><button onclick="exportCSV()">⬇️ Exportar CSV</button><button class="btn-sec remote-only" onclick="loadAdminData()">🔄 Actualizar</button><button class="btn-sec local-only" onclick="loadDemo()">Cargar ejemplo</button><button class="btn-danger local-only" onclick="clearRecords()">Borrar registros y videos</button></div>
@@ -1174,6 +1173,7 @@ let repDriver='',repAll=false;
 function setRange(k){
   const t=new Date(),iso=d=>d.toLocaleDateString('en-CA'),back=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
   if(k==='hoy'){$('#dateFrom').value=iso(t);$('#dateTo').value=iso(t)}
+  else if(k==='ayer'){$('#dateFrom').value=back(1);$('#dateTo').value=back(1)}
   else if(k==='7'||k==='30'||k==='90'){$('#dateFrom').value=back(+k-1);$('#dateTo').value=iso(t)}
   else if(k==='mes'){$('#dateFrom').value=iso(new Date(t.getFullYear(),t.getMonth(),1));$('#dateTo').value=iso(t)}
   document.querySelectorAll('#quickRange button').forEach(b=>b.classList.toggle('on',b.dataset.r===k));
