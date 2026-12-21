@@ -253,6 +253,13 @@ input[type=color]{padding:4px;height:50px}
 .rep-tot b{display:block;font-size:15px;color:var(--ink)}
 .rep-why{grid-column:1/-1;font-size:12px;color:var(--mut);margin-top:-4px;padding-left:2px}
 .rep-more{margin-top:8px}
+.chk{margin-top:16px;border:2px solid var(--acc);border-radius:16px;padding:16px;background:var(--acc-soft)}
+.chk h3{margin:0 0 4px}
+.chk-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.chk-opts label{display:flex;gap:8px;align-items:center;background:#fff;border:2px solid var(--line);border-radius:12px;padding:12px;font-weight:700;font-size:14px;cursor:pointer}
+.chk-opts input{width:auto;margin:0}
+.chk-opts label:has(input:checked){border-color:var(--acc);background:#fff;box-shadow:0 0 0 2px var(--acc) inset}
+.chk-done{background:var(--ok-soft);border-color:var(--ok)}
 .tablewrap{overflow-x:auto;margin-top:14px}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:10px;border-bottom:1px solid #e7ecf3;text-align:left;white-space:nowrap;vertical-align:middle}
@@ -489,7 +496,10 @@ const sb=REMOTE?window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):nul
 const TB='cs_evaluaciones',TCFG='cs_config',BUCKET='cs-videos',RPC_BASE='cs_linea_base';
 let adminData=[],rtChan=null,pollT=null,lastRecId=null,syncing=false,modalUrl=null;
 const $=s=>document.querySelector(s);
-const KEY='cs360_eval_v1',CFG_KEY='cs360_cfg_v1',OUTBOX='cs360_outbox_v1',LAST_AREA='cs360_last_area';
+const KEY='cs360_eval_v1',CFG_KEY='cs360_cfg_v1',OUTBOX='cs360_outbox_v1',LAST_AREA='cs360_last_area',CHKQ='cs360_checks_v1',CHKBY='cs360_checkby';
+// Áreas donde el responsable da el check en el mismo celular, al terminar la evaluación (sin entrar al panel)
+const NO_ONSITE=['gag'];const onsiteArea=id=>!!id&&!NO_ONSITE.includes(id);
+const DECISIONS=['Autoriza salida','Autoriza con medidas (pausa / acompañante)','Cambio de conductor','No autoriza · derivado a SST'];
 
 const DEF_AREAS=[
   {id:'seguridad',name:'Seguridad',ic:'🦺',color:'#e8590c',
@@ -1000,8 +1010,47 @@ async function finish(){
   lastRecId=rec.id;
   $('#saving').classList.add('hidden');$('#finishBtn').disabled=false;
   vib(ev.status==='green'?[30]:[200,100,200]);
-  $('#result').innerHTML=reportHTML(rec,false,{thumbs:REC.thumbs,signature,snaps:[]});
+  $('#result').innerHTML=reportHTML(rec,false,{thumbs:REC.thumbs,signature,snaps:[]})+(onsiteArea(rec.area)?`<div id="chkBox">${checkHTML(rec)}</div>`:'');
   goStep(6);updSync();trySync();
+}
+
+/* ---------- check en sitio (áreas distintas de GAG) ---------- */
+function getChecks(){try{return JSON.parse(localStorage.getItem(CHKQ)||'[]')}catch{return []}}
+function setChecks(q){try{localStorage.setItem(CHKQ,JSON.stringify(q))}catch{}}
+function checkHTML(r){
+  const names=supNames().filter(x=>!x.area||x.area==='todas'||x.area===r.area).map(x=>x.name);
+  let last='';try{last=localStorage.getItem(CHKBY)||''}catch{}
+  return `<form class="chk no-print" onsubmit="return saveCheck(event,'${esc(r.id)}')">
+    <h3>✅ Check del responsable</h3>
+    <p class="muted" style="margin:0">Para el responsable del área: revisa el resultado y marca tu decisión aquí mismo.</p>
+    <div style="margin-top:10px"><label>Nombre de quien da el check</label><input name="by" list="chkNames" required maxlength="60" value="${esc(last)}" placeholder="Ej.: DR. ..."><datalist id="chkNames">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="chk-opts">${DECISIONS.map(o=>`<label><input type="radio" name="decision" value="${esc(o)}" required> ${esc(o)}</label>`).join('')}</div>
+    <div><label>Observación ${r.status==='red'?'(obligatoria si autoriza)':'(opcional)'}</label><textarea name="note" rows="2" maxlength="300"></textarea></div>
+    <div class="actions"><button type="submit">Registrar check</button></div>
+  </form>`;
+}
+function checkDoneHTML(d){return `<div class="chk chk-done"><h3>✔ Check registrado</h3><b>${esc(d.decision)}</b> · por ${esc(d.by)} · ${esc(fmtDate(d.at))}${d.note?`<br>${esc(d.note)}`:''}<p class="muted" style="margin:6px 0 0">${REMOTE?'Se envía al panel del supervisor junto con la evaluación.':''}</p></div>`}
+function saveCheck(e,id){
+  e.preventDefault();const f=new FormData(e.target);
+  const dec={by:String(f.get('by')||'').trim().toUpperCase(),decision:f.get('decision'),note:String(f.get('note')||'').trim(),at:new Date().toISOString(),sitio:true};
+  if(!dec.by){toast('Escribe tu nombre');return false}
+  if(!dec.decision){toast('Elige una decisión');return false}
+  const all=getRecords(),r=all.find(x=>x.id===id);
+  if(r&&r.status==='red'&&dec.decision.startsWith('Autoriza')&&!dec.note){toast('Explica en la observación por qué autorizas');return false}
+  try{localStorage.setItem(CHKBY,dec.by)}catch{}
+  if(r){r.decision=dec;try{localStorage.setItem(KEY,JSON.stringify(all))}catch{}}
+  if(REMOTE){setChecks([...getChecks().filter(x=>x.id!==id),{id,dec}]);trySync()}
+  $('#chkBox').innerHTML=checkDoneHTML(dec);toast('✔ Check registrado');return false;
+}
+async function syncChecks(){
+  const q=getChecks();if(!q.length)return;
+  const ob=getOutbox(),pend=new Set(ob.filter(x=>!x._ins).map(x=>x.id));let keep=[];
+  for(const c of q){
+    if(pend.has(c.id)){keep.push(c);continue}
+    const {data,error}=await sb.rpc('cs_eval_check',{p_id:c.id,p_decision:c.dec});
+    if(error||(!data&&Date.now()-new Date(c.dec.at)<12*3600e3)){if(error)console.warn('Check',error);keep.push(c)}
+  }
+  setChecks(keep);
 }
 
 /* ---------- reporte (resultado + detalle supervisor) ---------- */
@@ -1066,7 +1115,7 @@ function driverPendingHTML(r){
 }
 function supHTML(r){
   const d=r.decision;
-  const shown=d?`<div class="decision"><b>${esc(d.decision)}</b> · por ${esc(d.by)} · ${esc(fmtDate(d.at))}${d.note?`<br>${esc(d.note)}`:''}</div>`:'';
+  const shown=d?`<div class="decision"><b>${esc(d.decision)}</b> · por ${esc(d.by)}${d.sitio?' (check en sitio)':''} · ${esc(fmtDate(d.at))}${d.note?`<br>${esc(d.note)}`:''}</div>`:'';
   return `<b>Validación del supervisor</b>${shown}
   <form onsubmit="return saveDecision(event,'${esc(r.id)}')" style="margin-top:12px">
     <div class="grid"><div><label>Supervisor</label><input value="${esc(curSup())}" disabled style="background:#f1f5fa"></div>
@@ -1232,7 +1281,7 @@ function renderAdmin(){
   $('#rangeInfo').innerHTML=`Mostrando <b>${sel.length}</b> evaluación(es) ${d1||d2?(d1===d2?'del '+fd(d1):'del '+(fd(d1)||'inicio')+' al '+(fd(d2)||'hoy')):'de los últimos 90 días'}${dn?` · solo <b>${esc(dn)}</b> <button type="button" class="btn-ghost" style="padding:2px 8px" onclick="pickDriver('')">✕ quitar</button>`:''}`;
   $('#rows').innerHTML=sel.map(x=>{const v=x.video;
     const vid=!v?'—':v.mode==='snaps'?'🖼️ Capturas':v.lost?'⚠️ No guardado':(REMOTE&&v.size&&!x.videoPath)?'⏳ Subiendo':`📹 ${fmtT(v.durationS)}${(v.camLost||v.dark>=(cfg().darkWarn||10))?' ⚠️':''}`+((g=>g&&(g.dis||g.eyes)?` · 👀 ${g.dis}${g.eyes?' · 😴 '+g.eyes:''}`:'')(gazeSummary(v&&v.gaze)));
-    return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${x.answers.kss?esc(x.answers.kss)+' / 5':'—'}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
+    return `<tr onclick="openDetail('${esc(x.id)}')"><td>${esc(fmtDate(x.date))}</td><td>${areaTag(x.area)}</td><td><div class="drv">${x.mini?`<img class="mini" src="${x.mini}" alt="">`:'<span class="mini" style="display:grid;place-items:center">🙂</span>'}<div><b>${esc(x.name)}</b><br><span class="muted">${esc(x.code)}</span></div></div></td><td>${esc(x.plate)}</td><td>${x.decision?esc(x.decision.decision)+'<br><span class="muted">'+(x.decision.sitio?'✅ en sitio · ':'')+esc(x.decision.by)+'</span>':'<b style="color:#7a4fd6">⏳ Pendiente</b>'}</td><td><span class="badge ${esc(x.status)}">${STATUS[x.status].lbl}</span></td><td>${x.answers.kss?esc(x.answers.kss)+' / 5':'—'}</td><td>${x.pvt&&x.pvt.median?x.pvt.median+' ms':'—'}</td><td>${x.attn?`${x.attn.hits}/${x.attn.targets} · ${x.attn.fa} FA`:'—'}</td><td>${vid}</td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Sin registros</td></tr>';
 }
 async function openDetail(id){
   const r=adminRecords().find(x=>x.id===id);if(!r)return;
@@ -1280,7 +1329,7 @@ function toRow(r,m,path){const {mini,decision,...rest}=r;return{id:r.id,fecha:r.
 function rowToRec(r){return{...(r.registro||{}),id:r.id,date:r.fecha,area:r.area,code:r.codigo,name:r.nombre,plate:r.placa,route:r.ruta,status:r.estado,score:r.indice,decision:r.decision,mini:r.mini,videoPath:r.video_path}}
 async function trySync(){
   if(!REMOTE||syncing){updSync();return}
-  const ob=getOutbox();if(!ob.length||!navigator.onLine){updSync();return}
+  const ob=getOutbox();if(!navigator.onLine||(!ob.length&&!getChecks().length)){updSync();return}
   syncing=true;
   try{
     for(const r of ob){
@@ -1291,6 +1340,7 @@ async function trySync(){
         const {_ins,...rr}=r;const {error}=await sb.from(TB).insert(toRow(rr,m,null));
         if(error&&error.code!=='23505'){console.warn('Sync',error);break}
         setOutbox(getOutbox().map(x=>x.id===r.id?{...x,_ins:true}:x));
+        try{await syncChecks()}catch(e){console.warn('Check',e)}
       }
       // 2) luego el video, y se enlaza a la evaluación
       if(m&&m.buf){
@@ -1304,6 +1354,7 @@ async function trySync(){
       }
       setOutbox(getOutbox().filter(x=>x.id!==r.id));try{await mediaDel(r.id)}catch{}
     }
+    if(navigator.onLine)await syncChecks();
   }catch(e){console.warn('Sync',e)}
   syncing=false;updSync();
 }
