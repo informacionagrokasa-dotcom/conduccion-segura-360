@@ -253,6 +253,29 @@ input[type=color]{padding:4px;height:50px}
 .rep-tot b{display:block;font-size:15px;color:var(--ink)}
 .rep-why{grid-column:1/-1;font-size:12px;color:var(--mut);margin-top:-4px;padding-left:2px}
 .rep-more{margin-top:8px}
+.wk-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.wk-head h2{margin:0 0 4px}
+.wk-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.wk-tools select{width:auto}
+.wk-sum{background:#f2f6fb;border-radius:12px;padding:12px 14px;margin:14px 0 4px;font-size:14px;line-height:1.5}
+.wk .stat em{display:block;font-style:normal;font-size:11.5px;font-weight:700;margin-top:2px}
+.wk .stat em.up{color:var(--ok)}.wk .stat em.dn{color:var(--bad)}.wk .stat em.eq{color:var(--mut)}
+.wk .stat b small{font-size:14px;color:var(--mut)}
+.wk h3{font-size:15px;margin:18px 0 6px}
+.wk-chart{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 2px;align-items:flex-end}
+.wk-col{flex:1 0 54px;background:none;border:1.5px solid transparent;border-radius:10px;padding:4px 2px;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.wk-col.on{border-color:var(--acc);background:var(--acc-soft)}
+.wk-plot{height:150px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.wk-plot small{font-size:11px;color:var(--ok);font-weight:800;margin-bottom:2px}
+.wk-stack{width:70%;max-width:46px;display:flex;flex-direction:column;border-radius:6px;overflow:hidden}
+.wk-stack span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:800;min-height:3px;overflow:hidden}
+.wk-stack .r{background:var(--bad)}.wk-stack .y{background:var(--warn)}.wk-stack .g{background:var(--ok)}
+.wk-col b{font-size:14px}
+.wk-lbl{font-size:11px;color:var(--mut);line-height:1.2;text-align:center}
+.wk table tr.on td{background:var(--acc-soft)}
+.wk table tbody tr{cursor:pointer}
+.wk-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.print-only{display:none}
 .chk{margin-top:16px;border:2px solid var(--acc);border-radius:16px;padding:16px;background:var(--acc-soft)}
 .chk h3{margin:0 0 4px}
 .chk-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
@@ -285,6 +308,7 @@ tbody tr:hover{background:#f7faff}
   .lamp{width:60px;height:60px}
   .qt{font-size:19px}
   .sup-row{grid-template-columns:1fr 90px}
+  .wk-two{grid-template-columns:1fr}
   .rep-row{grid-template-columns:1fr 64px}.rep-bar{grid-column:1/-1;grid-row:2}
 }
 @media print{
@@ -292,6 +316,10 @@ tbody tr:hover{background:#f7faff}
   body{background:#fff}
   .card{box-shadow:none;padding:0}
   body.print-modal main{display:none}
+  body.print-week #adminBody>*:not(#weekCard){display:none!important}
+  body.print-week .print-only{display:block;font-weight:700;margin:0 0 10px}
+  body.print-week .no-print{display:none!important}
+  .wk-chart{overflow:visible}.wk-stack span,.rep-bar span,.stat,.wk-sum{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.print-modal .modal{position:static;background:none;padding:0}
   .hero,.m,.alerts li,.bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -435,6 +463,15 @@ tbody tr:hover{background:#f7faff}
       <div class="actions"><button onclick="exportCSV()">⬇️ Exportar CSV</button><button class="btn-sec remote-only" onclick="loadAdminData()">🔄 Actualizar</button><button class="btn-sec local-only" onclick="loadDemo()">Cargar ejemplo</button><button class="btn-danger local-only" onclick="clearRecords()">Borrar registros y videos</button></div>
       <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Área</th><th>Conductor</th><th>Placa</th><th>Decisión</th><th>Estado</th><th>Somnolencia</th><th>Reacción</th><th>Atención</th><th>Video</th></tr></thead><tbody id="rows"></tbody></table></div>
       <section class="rep" id="report"></section>
+    </section>
+
+    <section class="card wk" id="weekCard">
+      <p class="print-only" id="wkPrint"></p>
+      <div class="wk-head">
+        <div><h2>📈 Indicadores semanales</h2><p class="muted" style="margin:0">Reporte por semana (lunes a domingo) para jefatura. Toca una semana para ver su detalle. Respeta el filtro de Área de arriba.</p></div>
+        <div class="wk-tools no-print"><select id="wkN" onchange="renderWeekly()"><option value="4">Últimas 4 semanas</option><option value="8" selected>Últimas 8 semanas</option><option value="12">Últimas 12 semanas</option></select><button type="button" class="btn-sec" onclick="printWeekly()">🖨️ Imprimir / PDF</button><button type="button" class="btn-sec" onclick="exportWeekCSV()">⬇️ CSV semanal</button></div>
+      </div>
+      <div id="weekly"></div>
     </section>
 
     <section class="card admin-only">
@@ -1266,6 +1303,66 @@ function renderReport(){
       </div>`}).join('')+
     (list.length>TOP?`<div class="rep-more"><button type="button" class="btn-ghost" onclick="repAll=!repAll;renderReport()">${repAll?'Ver solo los '+TOP+' primeros':'Ver los '+list.length+' conductores'}</button></div>`:'');
 }
+// ===== Indicadores semanales (reporte para jefatura) =====
+let wkSel='';
+const wkStart=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const isoWeek=d=>{const x=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())),n=x.getUTCDay()||7;x.setUTCDate(x.getUTCDate()+4-n);return Math.ceil(((x-Date.UTC(x.getUTCFullYear(),0,1))/864e5+1)/7)};
+const dm=d=>d.toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit'});
+const pct=(a,b)=>b?Math.round(a*100/b):0;
+const noAut=d=>!!d&&/^(No autoriza|Cambio)/.test(d.decision||'');
+const hasVid=x=>REMOTE?!!x.videoPath:!!(x.video&&x.video.mode!=='snaps'&&!x.video.lost);
+function weekStats(N){
+  const ar=$('#areaFilter').value,data=adminRecords().filter(x=>!ar||x.area===ar),cur=wkStart(new Date()),W=[];
+  for(let i=0;i<N;i++){const s=new Date(cur);s.setDate(s.getDate()-7*i);const e=new Date(s);e.setDate(e.getDate()+7);W.push({k:dayKey(s),s,e,i,list:[]})}
+  data.forEach(x=>{const t=new Date(x.date),w=W.find(w=>t>=w.s&&t<w.e);if(w)w.list.push(x)});
+  W.forEach(w=>{const L=w.list;w.n=L.length;w.r=L.filter(x=>x.status==='red').length;w.y=L.filter(x=>x.status==='yellow').length;w.g=w.n-w.r-w.y;
+    w.drv=new Set(L.map(drvKey)).size;w.val=L.filter(x=>x.decision).length;w.sitio=L.filter(x=>x.decision&&x.decision.sitio).length;w.noaut=L.filter(x=>noAut(x.decision)).length;w.vid=L.filter(hasVid).length;
+    w.score=L.length?Math.round(L.reduce((a,x)=>a+(+x.score||0),0)/L.length):null;
+    const inc=new Map();L.forEach(x=>{if(x.status==='green')return;const k=drvKey(x),o=inc.get(k)||{name:x.name,code:x.code,area:x.area,n:0,r:0};o.n++;if(x.status==='red')o.r++;inc.set(k,o)});
+    w.inc=[...inc.values()].sort((a,b)=>b.n-a.n||b.r-a.r);w.rein=w.inc.filter(o=>o.n>=2).length;
+    w.lbl='Sem '+isoWeek(w.s);w.rng=dm(w.s)+' – '+dm(new Date(w.e-864e5))});
+  return W;
+}
+function renderWeekly(){
+  const box=$('#weekly');if(!box)return;
+  const N=+($('#wkN').value||8),W=weekStats(N),ar=$('#areaFilter').value;
+  const s=W.find(w=>w.k===wkSel)||W[0];wkSel=s.k;const p=W[W.indexOf(s)+1];
+  $('#wkPrint').textContent=`Conducción Segura 360 · Indicadores semanales · ${ar?areaById(ar).name:'Todas las áreas'} · ${s.lbl} (${s.rng}) · Generado el ${new Date().toLocaleString('es-PE')} por ${curSup()}`;
+  if(!W.some(w=>w.n)){box.innerHTML=`<p class="muted">No hay evaluaciones en las últimas ${N} semanas.</p>`;return}
+  const pg=w=>w&&w.n?pct(w.g,w.n):null,pv=w=>w&&w.n?pct(w.val,w.n):null;
+  const dl=(a,b,good,pp)=>{if(!p||!p.n||!s.n||a==null||b==null)return'';const v=a-b;if(!v)return'<em class="eq">= que la semana anterior</em>';const c=good==null?'eq':(v>0)===good?'up':'dn';return`<em class="${c}">${v>0?'▲':'▼'} ${Math.abs(v)}${pp?' pts':''} vs semana anterior</em>`};
+  const dc=(...a)=>s.i===0&&s.n?'<em class="eq">semana en curso</em>':dl(...a);
+  const tiles=[
+    ['Evaluaciones',s.n,'#1668d6',dc(s.n,p&&p.n,null)],
+    ['Conductores evaluados',s.drv,'#1668d6',dc(s.drv,p&&p.drv,null)],
+    ['Sin alertas',s.n?pg(s)+'%':'—','var(--ok)',dl(pg(s),pg(p),true,1)],
+    ['Revisar',s.y,'var(--warn)',dc(s.y,p&&p.y,false)],
+    ['No autorizar',s.r+(s.n?` <small>${pct(s.r,s.n)}%</small>`:''),'var(--bad)',dc(s.r,p&&p.r,false)],
+    ['Validadas',s.n?pv(s)+'%':'—','#7a4fd6',dl(pv(s),pv(p),true,1)],
+    ['No salieron o cambio de conductor',s.noaut,'var(--bad)',''],
+    ['Reincidentes (2+ incidencias)',s.rein,'var(--warn)',dc(s.rein,p&&p.rein,false)],
+    ['Índice promedio',s.score??'—','#0f8a6a',dl(s.score,p&&p.score,true)]];
+  const sum=s.n?`<b>${s.lbl} (${s.rng})${s.i===0?', semana en curso':''}:</b> se hicieron <b>${s.n}</b> evaluación(es) a <b>${s.drv}</b> conductor(es). <b>${s.g}</b> sin alertas (${pg(s)}%), <b>${s.y}</b> para revisar y <b>${s.r}</b> no autorizar. Se validaron <b>${s.val}</b> (${pv(s)}%)${s.sitio?`, ${s.sitio} con check en sitio`:''}${s.noaut?`; en <b>${s.noaut}</b> caso(s) el conductor no salió o se cambió`:''}. ${s.rein?`<b>${s.rein}</b> conductor(es) tuvieron 2 o más incidencias en la semana.`:'Ningún conductor repitió incidencias en la semana.'}`
+    :`<b>${s.lbl} (${s.rng}):</b> sin evaluaciones.`;
+  const max=Math.max(1,...W.map(w=>w.n)),seg=(n,c)=>n?`<span class="${c}" style="flex:${n}">${n}</span>`:'';
+  const chart=`<div class="wk-chart">${[...W].reverse().map(w=>`<button type="button" class="wk-col${w.k===s.k?' on':''}" onclick="wkSel='${w.k}';renderWeekly()" title="${w.lbl} · ${w.rng}"><div class="wk-plot">${w.n?`<small>${pg(w)}%</small>`:''}<div class="wk-stack" style="height:${w.n?Math.max(6,w.n/max*100):0}%">${seg(w.r,'r')}${seg(w.y,'y')}${seg(w.g,'g')}</div></div><b>${w.n}</b><span class="wk-lbl">${w.lbl}<br>${w.i===0?'en curso':dm(w.s)}</span></button>`).join('')}</div>`;
+  const rows=W.map(w=>`<tr class="${w.k===s.k?'on':''}" onclick="wkSel='${w.k}';renderWeekly()"><td><b>${w.lbl}</b>${w.i===0?' <span class="muted">(en curso)</span>':''}<br><span class="muted">${w.rng}</span></td><td>${w.n}</td><td>${w.drv}</td><td>${w.g}</td><td>${w.y}</td><td>${w.r}</td><td>${w.n?pct(w.r+w.y,w.n)+'%':'—'}</td><td>${w.n?w.val+' ('+pv(w)+'%)':'—'}</td><td>${w.noaut}</td><td>${w.n?pct(w.vid,w.n)+'%':'—'}</td><td>${w.rein}</td><td>${w.score??'—'}</td></tr>`).join('');
+  const byA=ar?[]:areas().map(a=>{const L=s.list.filter(x=>x.area===a.id);return{a,n:L.length,y:L.filter(x=>x.status==='yellow').length,r:L.filter(x=>x.status==='red').length,v:L.filter(x=>x.decision).length}}).filter(o=>o.n);
+  const areaT=byA.length?`<div><h3>Por área · ${s.lbl}</h3><div class="tablewrap" style="margin-top:0"><table><thead><tr><th>Área</th><th>Evaluaciones</th><th>Revisar</th><th>No autorizar</th><th>% con alertas</th><th>Validadas</th></tr></thead><tbody>${byA.map(o=>`<tr><td>${areaTag(o.a.id)}</td><td>${o.n}</td><td>${o.y}</td><td>${o.r}</td><td>${pct(o.y+o.r,o.n)}%</td><td>${pct(o.v,o.n)}%</td></tr>`).join('')}</tbody></table></div></div>`:'';
+  const incT=`<div><h3>Conductores con más incidencias · ${s.lbl}</h3>${s.inc.length?`<div class="tablewrap" style="margin-top:0"><table><thead><tr><th>Conductor</th><th>Área</th><th>Incidencias</th><th>No autorizar</th></tr></thead><tbody>${s.inc.slice(0,8).map(o=>`<tr><td><b>${esc(o.name)}</b><br><span class="muted">${esc(o.code)}</span></td><td>${esc(areaById(o.area).name)}</td><td>${o.n}</td><td>${o.r}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">✅ Sin incidencias en esta semana.</p>'}</div>`;
+  box.innerHTML=`<div class="wk-sum">${sum}</div><div class="stats">${tiles.map(([t,v,c,d])=>`<div class="stat" style="--c:${c}"><small>${t}</small><b>${v}</b>${d}</div>`).join('')}</div>
+    <h3>Tendencia semanal</h3><div class="rep-legend"><span><i style="background:var(--bad)"></i>No autorizar</span><span><i style="background:var(--warn)"></i>Revisar</span><span><i style="background:var(--ok)"></i>Sin alertas</span><span>· El % arriba de cada barra es el porcentaje sin alertas</span></div>${chart}
+    <div class="wk-two">${areaT}${incT}</div>
+    <h3>Resumen de las últimas ${N} semanas</h3><div class="tablewrap" style="margin-top:0"><table><thead><tr><th>Semana</th><th>Evaluaciones</th><th>Conductores</th><th>Sin alertas</th><th>Revisar</th><th>No autorizar</th><th>% con alertas</th><th>Validadas</th><th>No salieron / cambio</th><th>Con video</th><th>Reincidentes</th><th>Índice prom.</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function printWeekly(){renderWeekly();document.body.classList.add('print-week');window.print();setTimeout(()=>document.body.classList.remove('print-week'),500)}
+function exportWeekCSV(){
+  const N=+($('#wkN').value||8),W=weekStats(N),ar=$('#areaFilter').value;
+  const H=['Semana','Desde','Hasta','Área','Evaluaciones','Conductores','Sin alertas','Revisar','No autorizar','% sin alertas','% con alertas','Validadas','% validadas','Check en sitio','No salieron / cambio','Con video (%)','Reincidentes','Índice promedio'];
+  const rows=W.map(w=>[w.lbl,dayKey(w.s),dayKey(new Date(w.e-864e5)),ar?areaById(ar).name:'Todas',w.n,w.drv,w.g,w.y,w.r,w.n?pct(w.g,w.n):'',w.n?pct(w.r+w.y,w.n):'',w.val,w.n?pct(w.val,w.n):'',w.sitio,w.noaut,w.n?pct(w.vid,w.n):'',w.rein,w.score??'']);
+  const csv=[H,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='ConduccionSegura_indicadores_semanales_'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 function setAreaFilter(id){if(curSupArea())return;$('#areaFilter').value=$('#areaFilter').value===id?'':id;renderAdmin()}
 function renderAdmin(){
   const all=adminRecords(),ar=$('#areaFilter').value;
@@ -1275,7 +1372,7 @@ function renderAdmin(){
     .map(([t,v,c])=>`<div class="stat" style="--c:${c}"><small>${t}</small><b>${v}</b></div>`).join('');
   $('#areaStats').innerHTML=areas().filter(a=>!curSupArea()||a.id===curSupArea()).map(a=>{const t=all.filter(x=>x.area===a.id&&isToday(x)),r=t.filter(x=>x.status==='red').length,p=all.filter(x=>x.area===a.id&&!x.decision).length;
     return `<button type="button" class="${ar===a.id?'on':''}" style="--c:${esc(a.color)}" onclick="setAreaFilter('${esc(a.id)}')">${esc(a.ic)} ${esc(a.name)} <b>${t.length}</b><span class="muted">hoy</span>${r?`<span class="badge red">${r} ⛔</span>`:''}${p?`<span class="badge yellow">${p} ⏳</span>`:''}</button>`}).join('');
-  renderReport();
+  renderReport();renderWeekly();
   const sel=adminFiltered(),d1=$('#dateFrom').value,d2=$('#dateTo').value,fd=k=>k?k.split('-').reverse().join('/'):'';
   const dn=repDriver?(adminScoped().find(x=>drvKey(x)===repDriver)||{}).name:'';
   $('#rangeInfo').innerHTML=`Mostrando <b>${sel.length}</b> evaluación(es) ${d1||d2?(d1===d2?'del '+fd(d1):'del '+(fd(d1)||'inicio')+' al '+(fd(d2)||'hoy')):'de los últimos 90 días'}${dn?` · solo <b>${esc(dn)}</b> <button type="button" class="btn-ghost" style="padding:2px 8px" onclick="pickDriver('')">✕ quitar</button>`:''}`;
